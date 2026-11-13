@@ -8,6 +8,14 @@ public static class PixiEditorSettings
     {
         public static LocalSetting<IEnumerable<string>> FavouritePalettes { get; } =
             LocalSetting.NonOwned<IEnumerable<string>>(PixiEditor);
+
+        /// <summary>
+        /// The folder the palette import and export dialogs last used. Kept apart from anything
+        /// to do with images: with no start location of our own, the picker opens wherever the
+        /// application last was, which is usually where an image was saved.
+        /// </summary>
+        public static LocalSetting<string> LastPaletteDirectory { get; } =
+            LocalSetting.NonOwned<string>(PixiEditor);
     }
 
     public static class Update

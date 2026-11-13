@@ -5,6 +5,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:ui="clr-namespace:PixiEditor.UI.Common.Localization;assembly=PixiEditor.UI.Common"
              xmlns:palettes="clr-namespace:PixiEditor.Views.Palettes"
+             xmlns:palettesApi="clr-namespace:PixiEditor.Extensions.CommonApi.Palettes;assembly=PixiEditor.Extensions.CommonApi"
              xmlns:ui1="clr-namespace:PixiEditor.Helpers.UI"
              xmlns:converters="clr-namespace:PixiEditor.Helpers.Converters"
              xmlns:colorPicker="clr-namespace:ColorPicker;assembly=ColorPicker.AvaloniaUI"
@@ -38,21 +39,75 @@
                                                     Swatches="{Binding ElementName=paletteControl, Path=Swatches}"
                                                     HintColor="{Binding ElementName=paletteControl, Path=HintColor}"
                                                     Colors="{Binding ElementName=paletteControl, Path=Colors}" />
-                        <StackPanel Margin="0, 0, 5, 0" HorizontalAlignment="Right" Width="120"
+                        <StackPanel Margin="0, 0, 5, 0" HorizontalAlignment="Right"
                                     Spacing="5"
                                     VerticalAlignment="Center" Orientation="Horizontal">
                             <Button
                                 Classes="pixi-icon" Click="BrowsePalettes_Click"
                                 Content="{DynamicResource icon-database}"
                                 Cursor="Hand" Height="24" Width="24" ui:Translator.TooltipKey="BROWSE_PALETTES" />
+                            <Button Classes="pixi-icon" Cursor="Hand" Height="24" Width="24"
+                                    x:Name="SavedPalettesButton"
+                                    Content="{DynamicResource icon-color-palette}"
+                                    ui:Translator.TooltipKey="MY_PALETTES">
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedRight">
+                                        <StackPanel MinWidth="230" MaxWidth="320" Spacing="6">
+                                            <TextBlock ui:Translator.Key="MY_PALETTES" FontWeight="SemiBold" />
+                                            <TextBlock ui:Translator.Key="NO_SAVED_PALETTES" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource ThemeForegroundSecondaryBrush}"
+                                                       IsVisible="{Binding !SavedPalettes.Count, ElementName=paletteControl}" />
+                                            <ScrollViewer MaxHeight="300" HorizontalScrollBarVisibility="Disabled">
+                                                <ItemsControl ItemsSource="{Binding SavedPalettes, ElementName=paletteControl}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="palettesApi:IPalette">
+                                                            <Button HorizontalAlignment="Stretch" Padding="6,4"
+                                                                    Cursor="Hand"
+                                                                    HorizontalContentAlignment="Left"
+                                                                    CommandParameter="{Binding Colors}"
+                                                                    Command="{Binding ImportPaletteCommand, ElementName=paletteControl}"
+                                                                    Click="SavedPalette_OnClick">
+                                                                <StackPanel Spacing="3">
+                                                                    <TextBlock Text="{Binding Name}" />
+                                                                    <ItemsControl ItemsSource="{Binding Colors}">
+                                                                        <ItemsControl.ItemsPanel>
+                                                                            <ItemsPanelTemplate>
+                                                                                <WrapPanel Orientation="Horizontal" />
+                                                                            </ItemsPanelTemplate>
+                                                                        </ItemsControl.ItemsPanel>
+                                                                        <ItemsControl.ItemTemplate>
+                                                                            <DataTemplate x:DataType="palettesApi:PaletteColor">
+                                                                                <Rectangle Fill="{Binding Hex}" Width="12"
+                                                                                           Height="12" />
+                                                                            </DataTemplate>
+                                                                        </ItemsControl.ItemTemplate>
+                                                                    </ItemsControl>
+                                                                </StackPanel>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                            <Separator />
+                                            <Button HorizontalAlignment="Stretch" Cursor="Hand" Padding="6,4"
+                                                    HorizontalContentAlignment="Left"
+                                                    IsEnabled="{Binding ElementName=paletteControl, Path=Colors.Count}"
+                                                    ui:Translator.Key="EXPORT_PALETTE_TO_FILE"
+                                                    Click="ExportPalette_OnClick" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
                             <Button Classes="pixi-icon"
-                                    Cursor="Hand" Height="24" Width="24" ui:Translator.TooltipKey="LOAD_PALETTE"
+                                    Cursor="Hand" Height="24" Width="24"
+                                    ui:Translator.TooltipKey="IMPORT_PALETTE_FROM_FILE"
                                     Content="{DynamicResource icon-hard-drive}"
                                     Click="ImportPalette_OnClick" />
                             <Button Height="24" Width="24" Classes="pixi-icon"
                                     Content="{DynamicResource icon-save}"
                                     IsEnabled="{Binding ElementName=paletteControl, Path=Colors.Count}"
-                                    Cursor="Hand" ui:Translator.TooltipKey="SAVE_PALETTE" Click="SavePalette_OnClick" />
+                                    Cursor="Hand" ui:Translator.TooltipKey="SAVE_PALETTE_TO_LIBRARY"
+                                    Click="SavePalette_OnClick" />
                             <Button Height="24" Width="24" Classes="pixi-icon"
                                     Content="{DynamicResource icon-trash}"
                                     IsEnabled="{Binding ElementName=paletteControl, Path=Colors.Count}"

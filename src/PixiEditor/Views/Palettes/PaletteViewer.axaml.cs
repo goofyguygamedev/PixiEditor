@@ -4,6 +4,7 @@ using System.Text;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -16,7 +17,10 @@ using PixiEditor.Helpers;
 using PixiEditor.Helpers.Constants;
 using PixiEditor.Models.Dialogs;
 using PixiEditor.Models.ExtensionServices;
+using PixiEditor.Models.IO;
 using PixiEditor.Models.IO.PaletteParsers;
+using PixiEditor.Models.Palettes;
+using PixiEditor.Extensions.CommonApi.UserPreferences.Settings.PixiEditor;
 using PixiEditor.Models.Structures;
 using PixiEditor.UI.Common.Localization;
 using PixiEditor.ViewModels;
@@ -124,6 +128,9 @@ internal partial class PaletteViewer : UserControl
     
     public ICommand DropColorCommand { get; set; }
 
+    /// <summary>The palettes in the editor's own library, for the quick-pick flyout.</summary>
+    public ObservableCollection<IPalette> SavedPalettes { get; } = new();
+
     public PaletteViewer()
     {
         InitializeComponent();
@@ -134,6 +141,135 @@ internal partial class PaletteViewer : UserControl
         MainDropTarget.AddHandler(DragDrop.DropEvent, Grid_Drop);
 
         DropColorCommand = new RelayCommand<DragEventArgs>(PaletteColor_Drop);
+
+        if (SavedPalettesButton.Flyout is { } flyout)
+        {
+            // Opened rather than Opening, which FlyoutBase does not offer. The list comes from the
+            // fetcher's cache, so it is filled in before the flyout has finished appearing.
+            flyout.Opened += (_, _) => _ = RefreshSavedPalettes();
+        }
+    }
+
+    /// <summary>
+    /// The local palette library, which is a watched folder, so it is read when the flyout opens
+    /// rather than held: a palette saved or deleted elsewhere then shows up without any plumbing.
+    /// </summary>
+    private LocalPalettesFetcher? LocalPalettes =>
+        PaletteProvider?.DataSources.FirstOrDefault(x => x is LocalPalettesFetcher) as LocalPalettesFetcher;
+
+    private async Task RefreshSavedPalettes()
+    {
+        LocalPalettesFetcher? fetcher = LocalPalettes;
+
+        if (fetcher is null)
+        {
+            return;
+        }
+
+        try
+        {
+            List<IPalette> palettes = await fetcher.FetchPaletteList(0, 100, new FilteringSettings());
+
+            SavedPalettes.Clear();
+
+            foreach (IPalette palette in palettes)
+            {
+                SavedPalettes.Add(palette);
+            }
+        }
+        catch (Exception ex)
+        {
+            NoticeDialog.Show(new LocalizedString("ERROR_IMPORTING_PALETTE", ex.Message), "ERROR");
+        }
+    }
+
+    private void SavedPalette_OnClick(object? sender, RoutedEventArgs e)
+    {
+        // Applying is the button's own Command, bound to the same import command the browser uses,
+        // so it keeps the confirmation before replacing a palette that already has colors. This
+        // only gets the flyout out of the way afterwards.
+        SavedPalettesButton.Flyout?.Hide();
+    }
+
+    /// <summary>
+    /// Saves the current palette into the library under a name, so it can be picked again from the
+    /// dock without going near a file dialog.
+    /// </summary>
+    private async Task SaveToLibrary()
+    {
+        LocalPalettesFetcher? fetcher = LocalPalettes;
+
+        if (fetcher is null || Colors is null || Colors.Count == 0)
+        {
+            NoticeDialog.Show("NO_COLORS_TO_SAVE", "ERROR");
+            return;
+        }
+
+        string suggested = PaletteLibrary.SuggestedName(
+            ViewModelMain.Current?.DocumentManagerSubViewModel.ActiveDocument?.FullFilePath,
+            new LocalizedString("NEW_PALETTE_NAME"));
+
+        InputPopup popup = new()
+        {
+            Title = new LocalizedString("SAVE_PALETTE_TITLE"),
+            Label = new LocalizedString("PALETTE_NAME"),
+            InputText = suggested
+        };
+
+        if (await popup.ShowDialog<bool>(MainWindow.Current) != true)
+        {
+            return;
+        }
+
+        string? name = PaletteLibrary.SanitizeName(popup.InputText);
+
+        if (name is null)
+        {
+            NoticeDialog.Show("PALETTE_NAME_INVALID", "ERROR");
+            return;
+        }
+
+        if (LocalPalettesFetcher.PaletteExists(name) &&
+            await ConfirmationDialog.Show(new LocalizedString("PALETTE_ALREADY_EXISTS", name), "SAVE_PALETTE_TITLE")
+                != ConfirmationType.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            await fetcher.SavePalette(PaletteLibrary.FileNameFor(name), Colors.ToArray());
+        }
+        catch (Exception ex)
+        {
+            NoticeDialog.Show(new LocalizedString("ERROR_SAVING_PALETTE", ex.Message), "ERROR");
+        }
+    }
+
+    /// <summary>
+    /// Where the palette file dialogs should open. Palettes keep their own last folder: with none
+    /// set, the picker lands wherever the application was last, which is usually an image folder.
+    /// </summary>
+    private static async Task<IStorageFolder?> PaletteDialogStartLocation(IStorageProvider provider)
+    {
+        string? remembered = PixiEditorSettings.Palettes.LastPaletteDirectory.Value;
+
+        if (!string.IsNullOrWhiteSpace(remembered) && Directory.Exists(remembered))
+        {
+            return await provider.TryGetFolderFromPathAsync(remembered);
+        }
+
+        return await provider.TryGetFolderFromPathAsync(Paths.PathToPalettesFolder);
+    }
+
+    private static void RememberPaletteDirectory(string filePath)
+    {
+        string? directory = Path.GetDirectoryName(filePath);
+
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            PixiEditorSettings.Palettes.LastPaletteDirectory.Value = directory;
+        }
     }
 
     private void OnSizeChanged(object? sender, SizeChangedEventArgs e)
@@ -161,10 +297,12 @@ internal partial class PaletteViewer : UserControl
                 var file = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions()
                 {
                     FileTypeFilter = PaletteHelpers.GetFilter(PaletteProvider.AvailableParsers, true),
+                    SuggestedStartLocation = await PaletteDialogStartLocation(window.StorageProvider),
                 });
 
                 if (file is null || file.Count == 0) return;
 
+                RememberPaletteDirectory(file[0].Path.LocalPath);
                 await ImportPalette(file[0].Path.LocalPath);
             });
         }
@@ -187,6 +325,13 @@ internal partial class PaletteViewer : UserControl
 
     private async void SavePalette_OnClick(object sender, RoutedEventArgs e)
     {
+        await SaveToLibrary();
+    }
+
+    private async void ExportPalette_OnClick(object sender, RoutedEventArgs e)
+    {
+        SavedPalettesButton.Flyout?.Hide();
+
         await Application.Current.ForDesktopMainWindowAsync(async window =>
         {
             List<PaletteFileParser> availableParsers = PaletteProvider.AvailableParsers.Where(x => x.CanSave).ToList();
@@ -194,9 +339,12 @@ internal partial class PaletteViewer : UserControl
             {
                 FileTypeChoices = PaletteHelpers.GetFilter(availableParsers, false),
                 SuggestedFileName = new LocalizedString("NEW_PALETTE_FILE"),
+                SuggestedStartLocation = await PaletteDialogStartLocation(window.StorageProvider),
             });
 
             if (file is null) return;
+
+            RememberPaletteDirectory(file.Path.LocalPath);
             
             string extension = Path.GetExtension(file.Path.LocalPath);
 
