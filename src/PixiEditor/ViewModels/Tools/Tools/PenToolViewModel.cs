@@ -39,6 +39,12 @@ namespace PixiEditor.ViewModels.Tools.Tools
             {
                 ActionDisplay = new LocalizedString("PEN_TOOL_ACTION_DISPLAY_STRAIGHT_LINE");
             }
+            else if (altIsDown)
+            {
+                // Said while Alt is held, because a gesture with no visible control is one nobody
+                // finds by looking at the toolbar.
+                ActionDisplay = new LocalizedString("PEN_TOOL_ACTION_DISPLAY_PALETTE");
+            }
             else
             {
                 ActionDisplay = new LocalizedString("PEN_TOOL_ACTION_DISPLAY");

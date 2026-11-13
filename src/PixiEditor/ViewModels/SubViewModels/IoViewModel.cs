@@ -4,6 +4,9 @@ using CommunityToolkit.Mvvm.Input;
 using PixiDocks.Avalonia.Controls;
 using PixiEditor.Extensions.CommonApi.UserPreferences.Settings.PixiEditor;
 using PixiEditor.Models.AnalyticsAPI;
+using PixiEditor.Extensions.CommonApi.Palettes;
+using PixiEditor.Helpers;
+using PixiEditor.Helpers.Extensions;
 using PixiEditor.Models.Commands;
 using PixiEditor.Models.Commands.Commands;
 using PixiEditor.Models.Controllers;
@@ -580,6 +583,45 @@ internal class IoViewModel : SubViewModel<ViewModelMain>
             Owner.ToolsSubViewModel.ChangeToolSize(delta.Y);
             args.Handled = true;
         }
+        else if (args.KeyModifiers == KeyModifiers.Alt && TryStepPaletteColor(args.Delta.Y))
+        {
+            args.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Steps the primary color through the document's palette, for Alt and the wheel.
+    /// </summary>
+    /// <remarks>
+    /// Only while a brush that paints with the primary color is in hand. Alt means something of
+    /// its own to several tools, and a palette step is no use to a tool that does not paint a
+    /// color anyway.
+    /// </remarks>
+    private bool TryStepPaletteColor(double scrollDelta)
+    {
+        if (Owner.ToolsSubViewModel.ActiveTool is not BrushBasedToolViewModel { UsesColor: true })
+        {
+            return false;
+        }
+
+        DocumentViewModel? document = Owner.DocumentManagerSubViewModel.ActiveDocument;
+
+        if (document is null)
+        {
+            return false;
+        }
+
+        PaletteColor current = Owner.ColorsSubViewModel.PrimaryColor.ToPaletteColor();
+        int index = PaletteCycle.Step(document.Palette.Count, document.Palette.IndexOf(current),
+            scrollDelta);
+
+        if (index < 0)
+        {
+            return false;
+        }
+
+        Owner.ColorsSubViewModel.PrimaryColor = document.Palette[index].ToColor();
+        return true;
     }
 
     private void ToolSessionFinished()
