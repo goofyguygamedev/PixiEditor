@@ -15,14 +15,21 @@ internal class ViewOptionsViewModel : SubViewModel<ViewModelMain>
         set => SetProperty(ref gridLinesEnabled, value);
     }
     
-    private bool snappingEnabled = true;
+    /// <summary>Off until asked for: snapping moves what the artist placed by hand.</summary>
+    private bool snappingEnabled;
+
     public bool SnappingEnabled
     {
         get => snappingEnabled;
         set
         {
             SetProperty(ref snappingEnabled, value);
-            Owner.DocumentManagerSubViewModel.ActiveDocument.SnappingViewModel.SnappingController.SnappingEnabled = value;
+
+            // Null while the toggle is restored with no document open.
+            if (Owner.DocumentManagerSubViewModel.ActiveDocument is { } document)
+            {
+                document.SnappingViewModel.SnappingController.SnappingEnabled = value;
+            }
         }
     }
     
@@ -67,7 +74,9 @@ internal class ViewOptionsViewModel : SubViewModel<ViewModelMain>
     /// <summary>Turns the grid on and sets its cells, so frame boundaries are visible.</summary>
     public void ShowGridOfSize(VecD cellSize)
     {
-        GridLinesEnabled = true;
+        // Deliberately not GridLinesEnabled: that flag feeds every viewport, so turning it on
+        // here left the grid on for every document opened afterwards. The viewport this was asked
+        // for turns its own grid on when it answers.
         GridSizeRequested?.Invoke(cellSize);
     }
 

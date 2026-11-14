@@ -52,6 +52,17 @@ internal class ActionAccumulator
         isChangeBlockActive = false;
         queuedActions.Add((ActionSource.Automated, new ChangeBoundary_Action()));
         TryExecuteAccumulatedActionsSync();
+
+        // The sync path gives up without running when the tracker is already busy, and says
+        // nothing about it. For work that arrives at an arbitrary moment - pasting from the
+        // clipboard, which is awaited - that is a matter of timing, and the actions then sat in
+        // the queue until the artist happened to do something else: a pasted layer that only
+        // appeared later. Anything left over goes through the queue instead, which waits for the
+        // tracker rather than abandoning the block.
+        if (queuedActions.Count > 0)
+        {
+            TryExecuteAccumulatedActions();
+        }
     }
 
     public void AddFinishedActions(params IAction[] actions)

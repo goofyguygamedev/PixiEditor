@@ -1,7 +1,9 @@
 ﻿using Avalonia.Input;
 using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes;
 using PixiEditor.Models.Commands.Attributes.Commands;
+using PixiEditor.Helpers;
 using PixiEditor.Models.Handlers;
+using PixiEditor.Models.Input;
 using PixiEditor.Models.Handlers.Tools;
 using Drawie.Numerics;
 using PixiEditor.ChangeableDocument.Enums;
@@ -48,6 +50,9 @@ internal class FloodFillToolViewModel : ToolViewModel, IFloodFillToolHandler
 
     public FloodFillToolViewModel()
     {
+        // Every other painting tool sets one; without this the fill fell back to the plain arrow,
+        // which says nothing about which tool is in hand and has no precise point to aim with.
+        Cursor = Cursors.PreciseCursor;
         Toolbar = ToolbarFactory.Create(this);
         ActionDisplay = defaultActionDisplay;
     }

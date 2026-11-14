@@ -1,4 +1,4 @@
-namespace PixiEditor.ChangeableDocument.Helpers;
+﻿namespace PixiEditor.ChangeableDocument.Helpers;
 
 /// <summary>
 /// A quick colour correction, as the layer panel's adjust window offers it.
@@ -7,7 +7,11 @@ namespace PixiEditor.ChangeableDocument.Helpers;
 /// <param name="Saturation">-1 drains all colour, 0 leaves it, 1 pushes it as far as it goes.</param>
 /// <param name="Lightness">-1 goes to black, 0 leaves it, 1 goes to white.</param>
 /// <param name="Contrast">-1 flattens everything to mid grey, 0 leaves it, 1 doubles the spread.</param>
-public readonly record struct ColorAdjustments(double Hue, double Saturation, double Lightness, double Contrast);
+public readonly record struct ColorAdjustments(double Hue, double Saturation, double Lightness, double Contrast)
+{
+    /// <summary>No correction at all.</summary>
+    public static ColorAdjustments Neutral => default;
+}
 
 /// <summary>
 /// Colour correction on plain arrays, so it can be tested without a canvas and reused by anything

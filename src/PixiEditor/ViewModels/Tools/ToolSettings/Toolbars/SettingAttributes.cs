@@ -83,6 +83,13 @@ public static class Settings
         public SizeAttribute(string labelKey, double defaultValue = 1) : base(labelKey, defaultValue) { }
 
         public double Min { get; set; } = 1;
+
+        public double Max { get; set; } = double.PositiveInfinity;
+
+        /// <summary>Decimals the input keeps; 0 for a whole-pixel size.</summary>
+        public int DecimalPlaces { get; set; }
+
+        public string Unit { get; set; } = "px";
     }
 
     /// <summary>

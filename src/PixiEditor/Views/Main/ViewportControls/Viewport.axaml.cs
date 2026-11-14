@@ -531,8 +531,17 @@ internal partial class Viewport : UserControl, INotifyPropertyChanged
 
     private void OnGridSizeRequested(VecD cellSize)
     {
+        // Only the viewport the request was made for. The event reaches every open viewport, and
+        // the grid flag it used to set was shared, which is how a sprite sheet layout left the
+        // grid switched on for every document opened afterwards.
+        if (Document is null || Document != ViewModelMain.Current?.DocumentManagerSubViewModel.ActiveDocument)
+        {
+            return;
+        }
+
         GridLinesXSize = Math.Max(1, cellSize.X);
         GridLinesYSize = Math.Max(1, cellSize.Y);
+        GridLinesVisible = true;
     }
 
     private static void OnDocumentChange(AvaloniaPropertyChangedEventArgs<DocumentViewModel> e)

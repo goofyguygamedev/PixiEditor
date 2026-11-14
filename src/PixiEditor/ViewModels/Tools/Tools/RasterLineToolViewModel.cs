@@ -46,6 +46,14 @@ internal class RasterLineToolViewModel : ShapeTool, ILineToolHandler
 
     public double CurveSmoothness => 1d - Math.Clamp(CurveSharpness, 0f, 1f);
 
+    /// <summary>
+    /// What Shift snaps to. 45 keeps the eight directions it always had; 30 or 15 suit isometric
+    /// and shallower slopes, and 90 locks to horizontal and vertical only.
+    /// </summary>
+    [Settings.Size("SNAP_ANGLE_LABEL", 45, Min = 1, Max = 90, DecimalPlaces = 1, Unit = "°",
+        ExposedByDefault = true)]
+    public double SnapAngleDegrees => GetValue<double>();
+
     public bool Snap { get; private set; }
 
     public override Type LayerTypeToCreateOnEmptyUse { get; } = typeof(ImageLayerNode);

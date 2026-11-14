@@ -6,6 +6,7 @@ using PixiEditor.ChangeableDocument.Actions.Undo;
 using PixiEditor.ChangeableDocument.Changes.Drawing;
 using PixiEditor.ChangeableDocument.Helpers;
 using PixiEditor.Models.DocumentModels.UpdateableChangeExecutors.Features;
+using PixiEditor.Helpers;
 using PixiEditor.Models.Handlers;
 using PixiEditor.Models.Handlers.Tools;
 using PixiEditor.Models.Tools;
@@ -28,9 +29,21 @@ internal class OutlineToolExecutor : UpdateableChangeExecutor, IMidChangeUndoabl
     private VecI clickPosition;
     private OutlineParameters? lastSent;
 
+    private readonly AdjustmentHistory<OutlineParameters> history = new();
+
     public override ExecutorType Type => ExecutorType.ToolLinked;
 
-    public bool CanUndo => true;
+    /// <summary>
+    /// True only while there is an adjustment to take back.
+    /// </summary>
+    /// <remarks>
+    /// Saying true with nothing left meant handling the discard in here, by ending the change and
+    /// then undoing it. Those need two flushes of the accumulator, and the second was dropped
+    /// whenever the first was still running - the undo then sat in the queue doing nothing until
+    /// the artist happened to do something else. Reporting false hands the keypress to the
+    /// editor's own undo, which stops this executor and undoes the change the way it always did.
+    /// </remarks>
+    public bool CanUndo => history.CanStepBack;
     public bool CanRedo => false;
 
     public override ExecutionState Start()
@@ -80,11 +93,16 @@ internal class OutlineToolExecutor : UpdateableChangeExecutor, IMidChangeUndoabl
 
     public void OnMidChangeUndo()
     {
-        // Two calls, not one: the accumulator closes the packet after each, and undo refuses to
-        // run while a packet is still open - so sending both at once would silently keep the change.
-        internals!.ActionAccumulator.AddFinishedActions(new EndOutlineShape_Action());
-        internals.ActionAccumulator.AddFinishedActions(new Undo_Action());
-        onEnded!(this);
+        // Step back through the adjustments made since the click before giving up the outline
+        // altogether, so each change the artist made is its own undo.
+        if (!history.TryStepBack(out OutlineParameters previous))
+        {
+            return;
+        }
+
+        lastSent = previous;
+        internals!.ActionAccumulator.AddActions(
+            new OutlineShape_Action(memberGuid, clickPosition, previous, false, frame));
     }
 
     public void OnMidChangeRedo()
@@ -115,6 +133,7 @@ internal class OutlineToolExecutor : UpdateableChangeExecutor, IMidChangeUndoabl
             return;
 
         lastSent = parameters;
+        history.RecordIfChanged(parameters);
         internals!.ActionAccumulator.AddActions(new OutlineShape_Action(memberGuid, clickPosition, parameters, false, frame));
     }
 }

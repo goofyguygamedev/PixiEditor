@@ -1,4 +1,5 @@
-﻿using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes.FilterNodes;
+﻿using PixiEditor.Helpers;
+using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes.FilterNodes;
 using PixiEditor.ChangeableDocument.Changeables.Graph.Palettes;
 ﻿using System.Collections.Immutable;
 using PixiEditor.ChangeableDocument;
@@ -73,6 +74,35 @@ internal class DocumentOperationsModule : IDocumentOperations
     /// <summary>
     /// Clears the current selection
     /// </summary>
+    /// <summary>
+    /// Selects the shape of the last selection again, centred on <paramref name="at"/>.
+    /// </summary>
+    /// <remarks>
+    /// The shape only, not where it was: this is for repeating a selection somewhere new, which is
+    /// what a double tap of Alt over the canvas asks for. Works for a lasso or wand shape too,
+    /// since the path is only moved.
+    /// </remarks>
+    public void RepeatLastSelectionShape(VecI at)
+    {
+        if (Internals.ChangeController.IsBlockingChangeActive)
+            return;
+
+        if (Document.LastSelectionShape is not { IsEmpty: false } shape)
+            return;
+
+        RectD bounds = shape.TightBounds;
+
+        if (bounds is not { Width: > 0, Height: > 0 })
+            return;
+
+        Internals.ChangeController.TryStopActiveExecutor();
+
+        VectorPath moved = new(shape);
+        moved.Offset((VecD)SelectionRepeat.OffsetToCentreOn(bounds, at));
+
+        Internals.ActionAccumulator.AddFinishedActions(new SetSelection_Action(moved));
+    }
+
     public void ClearSelection()
     {
         if (Internals.ChangeController.IsBlockingChangeActive)

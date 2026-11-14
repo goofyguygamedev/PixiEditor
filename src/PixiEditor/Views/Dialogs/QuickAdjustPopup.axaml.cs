@@ -1,4 +1,5 @@
-using Avalonia;
+﻿using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Interactivity;
 using PixiEditor.ChangeableDocument.Helpers;
 using PixiEditor.Models.Handlers;
@@ -27,6 +28,16 @@ internal partial class QuickAdjustPopup : PixiEditorPopup
     public static readonly StyledProperty<string> ScopeKeyProperty =
         AvaloniaProperty.Register<QuickAdjustPopup, string>(nameof(ScopeKey), "QUICK_ADJUST_WHOLE_LAYER");
 
+    /// <summary>
+    /// What was applied last, so the next correction starts from there instead of from nothing.
+    /// </summary>
+    /// <remarks>
+    /// A colour correction is rarely right first time, and the usual next move is the same
+    /// correction again with a small change. Kept for the session only, and only once Apply was
+    /// pressed: a cancelled correction is one the artist decided against.
+    /// </remarks>
+    private static ColorAdjustments lastApplied = ColorAdjustments.Neutral;
+
     private readonly DocumentViewModel? document;
     private readonly IStructureMemberHandler? member;
 
@@ -49,6 +60,13 @@ internal partial class QuickAdjustPopup : PixiEditorPopup
         ScopeKey = document.SelectionPathBindable.IsEmpty
             ? "QUICK_ADJUST_WHOLE_LAYER"
             : "QUICK_ADJUST_SELECTION";
+
+        // After the document is assigned, so that restoring the values previews them: sliders
+        // sitting somewhere other than zero have to match what the canvas is showing.
+        Hue = lastApplied.Hue;
+        Saturation = lastApplied.Saturation * 100.0;
+        Lightness = lastApplied.Lightness * 100.0;
+        Contrast = lastApplied.Contrast * 100.0;
     }
 
     /// <summary>Degrees to turn the hue by.</summary>
@@ -132,6 +150,26 @@ internal partial class QuickAdjustPopup : PixiEditorPopup
         Contrast = 0;
     }
 
+    /// <summary>Puts one value back to neutral, leaving the other three where they are.</summary>
+    private void ResetValue_Click(object? sender, RoutedEventArgs e)
+    {
+        switch ((sender as Control)?.Tag as string)
+        {
+            case nameof(Hue):
+                Hue = 0;
+                break;
+            case nameof(Saturation):
+                Saturation = 0;
+                break;
+            case nameof(Lightness):
+                Lightness = 0;
+                break;
+            case nameof(Contrast):
+                Contrast = 0;
+                break;
+        }
+    }
+
     private void OkButton_Click(object? sender, RoutedEventArgs e)
     {
         if (document is not null && previewed)
@@ -139,6 +177,7 @@ internal partial class QuickAdjustPopup : PixiEditorPopup
             document.Operations.EndAdjustColors(true);
         }
 
+        lastApplied = Adjustments;
         kept = true;
         SetResultAndCloseCommand();
     }

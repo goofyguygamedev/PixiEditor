@@ -31,6 +31,9 @@ internal interface IDocument : IHandler, Extensions.CommonApi.Documents.IDocumen
     public DocumentStructureModule StructureHelper { get; }
     public bool AllChangesSaved { get; }
     public string CoordinatesString { get; set; }
+
+    /// <summary>The selection shape a repeat should use; see DocumentViewModel.</summary>
+    public VectorPath? LastSelectionShape { get; }
     public IReadOnlyCollection<IStructureMemberHandler> SoftSelectedStructureMembers { get; }
     public ITransformHandler TransformHandler { get; }
     public IPathOverlayHandler PathOverlayHandler { get; }

@@ -207,6 +207,15 @@ internal partial class DocumentViewModel : PixiObservableObject, IDocument
     private VectorPath selectionPath = new VectorPath();
     public VectorPath SelectionPathBindable => selectionPath;
 
+    private VectorPath? lastClearedSelection;
+
+    /// <summary>
+    /// The shape to repeat when asked for the last selection: the live one, or the one most
+    /// recently cleared if nothing is selected now.
+    /// </summary>
+    public VectorPath? LastSelectionShape =>
+        selectionPath.IsEmpty ? lastClearedSelection : selectionPath;
+
     /// <summary>
     /// The selection's size in pixels, or an empty string when nothing is selected. Shown beside
     /// the cursor position, which is where the eye looks for a number it wants to read off exactly.
@@ -1337,6 +1346,14 @@ internal partial class DocumentViewModel : PixiObservableObject, IDocument
 
     public void UpdateSelectionPath(VectorPath vectorPath)
     {
+        // Hold on to the shape of a selection that is going away. Repeating it is asked for after
+        // the fact, by which time the selection itself has gone.
+        if (vectorPath.IsEmpty && !selectionPath.IsEmpty)
+        {
+            lastClearedSelection?.Dispose();
+            lastClearedSelection = new VectorPath(selectionPath);
+        }
+
         (VectorPath? toDispose, this.selectionPath) = (this.selectionPath, vectorPath);
         toDispose.Dispose();
         OnPropertyChanged(nameof(SelectionPathBindable));

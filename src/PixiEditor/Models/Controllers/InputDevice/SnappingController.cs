@@ -9,7 +9,7 @@ public class SnappingController
     private string highlightedXAxis = string.Empty;
     private string highlightedYAxis = string.Empty;
     private VecD? highlightedPoint = null;
-    private bool snappingEnabled = true;
+    private bool snappingEnabled;
 
     /// <summary>
     ///     Minimum distance that object has to be from snap point to snap to it. Expressed in pixels.

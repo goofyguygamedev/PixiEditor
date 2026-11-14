@@ -5,6 +5,7 @@ using PixiDocks.Avalonia.Controls;
 using PixiEditor.Extensions.CommonApi.UserPreferences.Settings.PixiEditor;
 using PixiEditor.Models.AnalyticsAPI;
 using PixiEditor.Extensions.CommonApi.Palettes;
+using Drawie.Numerics;
 using PixiEditor.Helpers;
 using PixiEditor.Helpers.Extensions;
 using PixiEditor.Models.Commands;
@@ -26,6 +27,12 @@ internal class IoViewModel : SubViewModel<ViewModelMain>
     private double? previousEraseSize;
     private bool hadSharedToolbar;
     private bool? drawingWithRight;
+
+    /// <summary>How long after one Alt press a second one counts as a double tap.</summary>
+    private const double AltDoubleTapMs = 400;
+
+    private DateTime lastAltPress = DateTime.MinValue;
+    private VecI lastCanvasPixel;
     private bool startedWithEraser;
     private IToolHandler? preInvertedEraserTool;
 
@@ -150,6 +157,11 @@ internal class IoViewModel : SubViewModel<ViewModelMain>
     {
         if (args.Key == Key.None)
             return;
+
+        if (!args.IsRepeat && args.Key is Key.LeftAlt or Key.RightAlt)
+        {
+            HandleAltTap();
+        }
 
         ProcessShortcutDown(args.IsRepeat, args.Key, args.Modifiers);
         Owner.DocumentManagerSubViewModel.ActiveDocument?.EventInlet.OnKeyDown(args.Key);
@@ -491,12 +503,43 @@ internal class IoViewModel : SubViewModel<ViewModelMain>
         Owner.ToolsSubViewModel.SetActiveTool<MoveViewportToolViewModel>(true);
     }
 
+    /// <summary>
+    /// Double tapping Alt with a select tool in hand repeats the last selection's shape where the
+    /// pointer is.
+    /// </summary>
+    /// <remarks>
+    /// Only for the select tools. Alt means something of its own to several others, and a stray
+    /// double tap replacing the selection would be a surprise rather than a shortcut.
+    /// </remarks>
+    private void HandleAltTap()
+    {
+        DateTime now = DateTime.UtcNow;
+        DateTime previous = lastAltPress;
+        lastAltPress = now;
+
+        if ((now - previous).TotalMilliseconds > AltDoubleTapMs)
+            return;
+
+        if (Owner.ToolsSubViewModel.ActiveTool is not (SelectToolViewModel or LassoToolViewModel
+            or MagicWandToolViewModel))
+        {
+            return;
+        }
+
+        // Spent, so a third tap starts a new pair rather than repeating again.
+        lastAltPress = DateTime.MinValue;
+
+        Owner.DocumentManagerSubViewModel.ActiveDocument?.Operations
+            .RepeatLastSelectionShape(lastCanvasPixel);
+    }
+
     private void OnMouseMove(object? sender, MouseOnCanvasEventArgs args)
     {
         DocumentViewModel? activeDocument = (args.TargetDocument as DocumentViewModel) ??
                                             Owner.DocumentManagerSubViewModel.ActiveDocument;
         if (activeDocument is null)
             return;
+        lastCanvasPixel = (VecI)args.Point.PositionOnCanvas.Floor();
         activeDocument.EventInlet.OnCanvasMouseMove(args);
     }
 

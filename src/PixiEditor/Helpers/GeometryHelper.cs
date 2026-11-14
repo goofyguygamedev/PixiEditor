@@ -27,34 +27,55 @@ public static class GeometryHelper
         return origin + new VecD(Math.Cos(angle) * line.Length, Math.Sin(angle) * line.Length);
     }
 
-    public static VecD Get45IncrementedPosition(VecD startPos, VecD curPos)
-    {
-        VecD[] positions =
-        [
-            curPos.ProjectOntoLine(startPos, startPos + new VecD(1, 1)),
-            curPos.ProjectOntoLine(startPos, startPos + new VecD(1, -1)),
-            curPos.ProjectOntoLine(startPos, startPos + new VecD(1, 0)),
-            curPos.ProjectOntoLine(startPos, startPos + new VecD(0, 1))
-        ];
+    public static VecD Get45IncrementedPosition(VecD startPos, VecD curPos) =>
+        GetIncrementedPosition(startPos, curPos, 45);
 
-        VecD closest = positions[0];
-        double minDistSq = double.MaxValue;
-        foreach (var pos in positions)
+    /// <summary>
+    /// Puts <paramref name="curPos"/> on whichever line through <paramref name="startPos"/> at a
+    /// multiple of <paramref name="stepDegrees"/> it is nearest to.
+    /// </summary>
+    /// <remarks>
+    /// Lines, not directions: each one covers an angle and its opposite, which is why 45 degrees
+    /// needs four of them for its eight directions. The point is projected onto the line rather
+    /// than turned about the origin, which is what the fixed 45-degree version did and what keeps
+    /// a dragged end following the pointer sideways instead of swinging round it.
+    /// </remarks>
+    public static VecD GetIncrementedPosition(VecD startPos, VecD curPos, double stepDegrees)
+    {
+        if (stepDegrees <= 0)
         {
-            double distSq = (pos - curPos).LengthSquared;
+            return curPos;
+        }
+
+        int lines = Math.Max(1, (int)Math.Round(180.0 / stepDegrees));
+
+        VecD closest = curPos;
+        double minDistSq = double.MaxValue;
+
+        for (int i = 0; i < lines; i++)
+        {
+            double angle = i * stepDegrees * Math.PI / 180.0;
+            VecD along = new(Math.Cos(angle), Math.Sin(angle));
+            VecD candidate = curPos.ProjectOntoLine(startPos, startPos + along);
+
+            double distSq = (candidate - curPos).LengthSquared;
             if (distSq < minDistSq)
             {
                 minDistSq = distSq;
-                closest = pos;
+                closest = candidate;
             }
         }
 
         return closest;
     }
 
-    public static VecD Get45IncrementedPositionAlignedWithPixelCenters(VecD startPos, VecD curPos)
+    public static VecD Get45IncrementedPositionAlignedWithPixelCenters(VecD startPos, VecD curPos) =>
+        GetIncrementedPositionAlignedWithPixelCenters(startPos, curPos, 45);
+
+    public static VecD GetIncrementedPositionAlignedWithPixelCenters(VecD startPos, VecD curPos,
+        double stepDegrees)
     {
-        VecD snapped = Get45IncrementedPosition(startPos.Floor() + new VecD(0.5, 0.5), curPos); 
+        VecD snapped = GetIncrementedPosition(startPos.Floor() + new VecD(0.5, 0.5), curPos, stepDegrees); 
         
         // in the 45 degree case `snapped` can end up directly at the intersection of 4 pixels, which is ambiguous
         if ((snapped - snapped.Round()).LengthSquared < 0.01)

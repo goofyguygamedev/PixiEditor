@@ -163,7 +163,7 @@ internal abstract class LineExecutor<T> : SimpleShapeToolExecutor where T : ILin
 
         if (toolViewModel!.IsometricLock)
         {
-            // Isometric lock takes precedence over both the Shift 45-degree snap and the document's
+            // Isometric lock takes precedence over both the Shift angle snap and the document's
             // own snapping. Either would pull the endpoint off the isometric lattice by a fraction
             // of a pixel, which is the single thing the lock exists to prevent - so while it is on,
             // it is the only constraint applied.
@@ -175,13 +175,15 @@ internal abstract class LineExecutor<T> : SimpleShapeToolExecutor where T : ILin
         }
         else if (toolViewModel.Snap)
         {
+            double step = toolViewModel.SnapAngleDegrees;
+
             if (AlignToPixels)
             {
-                endPos = GeometryHelper.Get45IncrementedPositionAlignedWithPixelCenters(startDrawingPos, pos);
+                endPos = GeometryHelper.GetIncrementedPositionAlignedWithPixelCenters(startDrawingPos, pos, step);
             }
             else
             {
-                endPos = GeometryHelper.Get45IncrementedPosition(startDrawingPos, pos);
+                endPos = GeometryHelper.GetIncrementedPosition(startDrawingPos, pos, step);
             }
 
             VecD directionConstraint = endPos - startDrawingPos;

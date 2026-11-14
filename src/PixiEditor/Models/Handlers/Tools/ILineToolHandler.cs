@@ -4,6 +4,11 @@ internal interface ILineToolHandler : IToolHandler
 {
     public double ToolSize { get; }
     public bool Snap { get; }
+
+    /// <summary>
+    /// The angle Shift snapping steps by, in degrees. 45 unless the artist says otherwise.
+    /// </summary>
+    public double SnapAngleDegrees { get; }
     public bool DrawFromCenter { get; }
 
     /// <summary>

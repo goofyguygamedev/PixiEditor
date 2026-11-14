@@ -5,6 +5,7 @@ using Drawie.Backend.Core.ColorsImpl;
 using PixiEditor.ChangeableDocument.Changes.Drawing.FloodFill;
 using PixiEditor.Extensions.CommonApi.Palettes;
 using PixiEditor.Models.DocumentModels.UpdateableChangeExecutors.Features;
+using PixiEditor.Helpers;
 using PixiEditor.Models.Handlers;
 using PixiEditor.Models.Handlers.Tools;
 using PixiEditor.Models.Tools;
@@ -34,6 +35,20 @@ internal class FloodFillToolExecutor : UpdateableChangeExecutor, IMidChangeUndoa
     private bool finished;
     private (VecI Pos, FillAreaParameters Parameters)? lastSent;
 
+    /// <summary>
+    /// The settings tried since the click. Positions are deliberately not part of this: the fill
+    /// follows the pointer while the button is held, and those are not adjustments to step back
+    /// through.
+    /// </summary>
+    private readonly AdjustmentHistory<FillAreaParameters> history = new();
+
+    /// <summary>
+    /// Whether the colors were swapped when this fill last looked. Right-clicking swaps them so
+    /// the fill uses the secondary color, and swaps them back on release; that restore must not be
+    /// mistaken for the artist picking a new color.
+    /// </summary>
+    private bool colorsSwapped;
+
     public override ExecutorType Type => ExecutorType.ToolLinked;
 
     /// <summary>
@@ -42,7 +57,17 @@ internal class FloodFillToolExecutor : UpdateableChangeExecutor, IMidChangeUndoa
     /// </summary>
     public override bool BlocksOtherActions => controller!.LeftMousePressed;
 
-    public bool CanUndo => true;
+    /// <summary>
+    /// True only while there is an adjustment to take back.
+    /// </summary>
+    /// <remarks>
+    /// Saying true with nothing left meant handling the discard in here, by ending the change and
+    /// then undoing it. Those need two flushes of the accumulator, and the second was dropped
+    /// whenever the first was still running - the undo then sat in the queue doing nothing until
+    /// the artist happened to do something else. Reporting false hands the keypress to the
+    /// editor's own undo, which stops this executor and undoes the change the way it always did.
+    /// </remarks>
+    public bool CanUndo => history.CanStepBack;
 
     public bool CanRedo => false;
 
@@ -54,6 +79,10 @@ internal class FloodFillToolExecutor : UpdateableChangeExecutor, IMidChangeUndoa
 
         if (tool is null || colors is null || member is null)
             return ExecutionState.Error;
+
+        // Read now, not later: a right-click has already swapped the colors by the time the tool
+        // starts, and this fill is meant to keep the color it opened with.
+        colorsSwapped = colors.ColorsTempSwapped;
 
         drawOnMask = member is not ILayerHandler layer || layer.ShouldDrawOnMask;
         if (drawOnMask && !member.HasMaskBindable)
@@ -92,6 +121,14 @@ internal class FloodFillToolExecutor : UpdateableChangeExecutor, IMidChangeUndoa
 
     public override void OnColorChanged(Color color, bool primary)
     {
+        if (colors is not null && colors.ColorsTempSwapped != colorsSwapped)
+        {
+            // The right-click swap going on or coming off. Filling again here is what painted the
+            // primary color over a right-click fill the moment the button came up.
+            colorsSwapped = colors.ColorsTempSwapped;
+            return;
+        }
+
         if (primary)
             Send();
     }
@@ -109,11 +146,24 @@ internal class FloodFillToolExecutor : UpdateableChangeExecutor, IMidChangeUndoa
 
     public void OnMidChangeUndo()
     {
-        // Two calls, not one: the accumulator closes the packet after each, and undo refuses to
-        // run while a packet is still open - so sending both at once would silently keep the change.
-        internals!.ActionAccumulator.AddFinishedActions(new EndFillArea_Action());
-        internals.ActionAccumulator.AddFinishedActions(new Undo_Action());
-        onEnded!(this);
+        // Steps back through the colors, tolerances and modes tried since the click. CanUndo has
+        // already said there is one to take back.
+        if (!history.TryStepBack(out FillAreaParameters previous))
+        {
+            return;
+        }
+
+        lastSent = (lastPos, previous);
+        internals!.ActionAccumulator.AddActions(
+            new FillArea_Action(memberGuid, lastPos, previous, drawOnMask, frame));
+
+        // The swatch has to agree with the canvas. Taking a color change back while the picker
+        // still shows the color that was undone leaves the two saying different things, and the
+        // next stroke would use the one the artist thought they had just undone.
+        if (colors is not null)
+        {
+            colors.PrimaryColor = previous.Color;
+        }
     }
 
     public void OnMidChangeRedo()
@@ -151,6 +201,7 @@ internal class FloodFillToolExecutor : UpdateableChangeExecutor, IMidChangeUndoa
             return;
 
         lastSent = (lastPos, parameters);
+        history.RecordIfChanged(parameters);
         internals!.ActionAccumulator.AddActions(
             new FillArea_Action(memberGuid, lastPos, parameters, drawOnMask, frame));
     }
