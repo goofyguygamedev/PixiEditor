@@ -42,7 +42,24 @@ internal class GradientFillToolExecutor : UpdateableChangeExecutor, IMidChangeUn
 
     public override ExecutorType Type => ExecutorType.ToolLinked;
 
-    public bool CanUndo => true;
+    /// <summary>
+    /// Only while the button is down. The tool stays open after that so its settings can be
+    /// changed, and a tool sitting in that state must not hold the rest of the editor up.
+    /// </summary>
+    /// <remarks>
+    /// Undo depends on this. Once there is no adjustment left to step back through, the keypress
+    /// falls through to the editor's own undo - which refuses to run at all while a blocking
+    /// change is active, so an undo over a still-open tool did nothing whatsoever.
+    /// </remarks>
+    public override bool BlocksOtherActions => controller!.LeftMousePressed;
+
+    /// <summary>
+    /// Never: there is nothing to step back through here, so an undo means dropping the gradient,
+    /// and the editor's own undo does that. Doing it in OnMidChangeUndo took two flushes of the
+    /// accumulator and the second was dropped whenever the first was still running, leaving the
+    /// undo in the queue until the artist did something else.
+    /// </summary>
+    public bool CanUndo => false;
     public bool CanRedo => false;
 
     public override ExecutionState Start()
@@ -152,12 +169,8 @@ internal class GradientFillToolExecutor : UpdateableChangeExecutor, IMidChangeUn
 
     public void OnMidChangeUndo()
     {
-        HideHandles();
-        // Two calls, not one: the accumulator closes the packet after each, and undo refuses to
-        // run while a packet is still open - so sending both at once would silently keep the change.
-        internals!.ActionAccumulator.AddFinishedActions(new EndGradientFill_Action());
-        internals.ActionAccumulator.AddFinishedActions(new Undo_Action());
-        onEnded!(this);
+        // Not reached: CanUndo is false, and ForceStop does the tidying when the editor's own undo
+        // stops this executor. Kept because the feature is still claimed, for Escape's sake.
     }
 
     public void OnMidChangeRedo()

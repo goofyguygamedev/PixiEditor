@@ -636,13 +636,21 @@ internal class IoViewModel : SubViewModel<ViewModelMain>
     /// Steps the primary color through the document's palette, for Alt and the wheel.
     /// </summary>
     /// <remarks>
-    /// Only while a brush that paints with the primary color is in hand. Alt means something of
-    /// its own to several tools, and a palette step is no use to a tool that does not paint a
-    /// color anyway.
+    /// <para>
+    /// Any tool that paints with the primary color: the brushes, the fill, the line and shape
+    /// tools, the gradient, shade and outline. A palette step is no use to one that does not paint
+    /// a color, and those are left to zoom as before.
+    /// </para>
+    /// <para>
+    /// This does not take Alt away from the tools that already use it - the fill's non-contiguous
+    /// mode, the clone stamp's source, the wand's select-all-of-color - because those are all
+    /// modifiers on a click or a drag. Alt with the wheel is a gesture of its own, and no tool
+    /// claims it.
+    /// </para>
     /// </remarks>
     private bool TryStepPaletteColor(double scrollDelta)
     {
-        if (Owner.ToolsSubViewModel.ActiveTool is not BrushBasedToolViewModel { UsesColor: true })
+        if (Owner.ToolsSubViewModel.ActiveTool is not { UsesColor: true })
         {
             return false;
         }

@@ -466,6 +466,23 @@ internal class ToolsViewModel : SubViewModel<ViewModelMain>, IToolsHandler
             return;
         }
 
+        if (!transient)
+        {
+            // Commit whatever the outgoing tool still had open - a fill, a shade, a shape in its
+            // transform phase - before anything else moves.
+            //
+            // It used to be left running after its own tool had been deselected, which meant it
+            // went on listening: to the incoming tool's settings being loaded, and to its own
+            // tool's key state being reset as part of the switch. Either could re-send it with
+            // different parameters, and a fill made with Ctrl or Alt held would re-run as a plain
+            // one - which looks exactly like the work being undone.
+            //
+            // Transient switches are left alone. Tapping Alt for the color picker comes straight
+            // back to the same tool, and committing a shape mid-transform for that would take the
+            // handles away for no reason.
+            Owner.DocumentManagerSubViewModel.ActiveDocument?.Operations.TryStopToolLinkedExecutor();
+        }
+
         if (ActiveTool != null)
         {
             ActiveTool.OnToolDeselected(transient);

@@ -34,6 +34,17 @@ internal class OutlineToolExecutor : UpdateableChangeExecutor, IMidChangeUndoabl
     public override ExecutorType Type => ExecutorType.ToolLinked;
 
     /// <summary>
+    /// Only while the button is down. The tool stays open after that so its settings can be
+    /// changed, and a tool sitting in that state must not hold the rest of the editor up.
+    /// </summary>
+    /// <remarks>
+    /// Undo depends on this. Once there is no adjustment left to step back through, the keypress
+    /// falls through to the editor's own undo - which refuses to run at all while a blocking
+    /// change is active, so an undo over a still-open tool did nothing whatsoever.
+    /// </remarks>
+    public override bool BlocksOtherActions => controller!.LeftMousePressed;
+
+    /// <summary>
     /// True only while there is an adjustment to take back.
     /// </summary>
     /// <remarks>
