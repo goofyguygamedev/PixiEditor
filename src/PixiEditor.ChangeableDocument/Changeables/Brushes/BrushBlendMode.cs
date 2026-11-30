@@ -44,15 +44,22 @@ public enum BrushBlendMode
 /// Multiply on the stamps instead and every place the brush crossed its own path would multiply
 /// twice and come out darker than the rest of the line.
 ///
-/// Overwrite is the exception. Replacing pixels twice is the same as replacing them once, so it is
-/// safe on the stamps - and it has to be there, because at the image level the engine reads Src as
-/// "this stroke carries the whole layer" and seeds the stroke with a copy of what is underneath.
+/// Overwrite needs both. On the stamps so each dab replaces what it covers rather than building up
+/// over it - replacing twice is still replacing - and at the image level, because that is the only
+/// blend point that touches the layer's own pixels. Src there means "this stroke carries the whole
+/// layer", and the engine duly seeds the stroke with a copy of what is underneath, which is exactly
+/// what overwriting wants: the dabs replace pixels of the layer itself, alpha included. With Src on
+/// the stamps alone the dab kept its alpha inside the stroke, and the stroke was then composited
+/// over the layer in the ordinary way - so painting a half-transparent colour over an opaque one
+/// came out opaque, and overwrite looked like it did nothing at all. The pixel perfect pen, which
+/// has only one blend point and sets Src there, was the one place it worked.
 /// </remarks>
 public static class BrushBlendModes
 {
     public static DrawingApiBlendMode ToImageBlendMode(this BrushBlendMode mode, DrawingApiBlendMode brushDefault) =>
         mode switch
         {
+            BrushBlendMode.Overwrite => DrawingApiBlendMode.Src,
             BrushBlendMode.Multiply => DrawingApiBlendMode.Multiply,
             BrushBlendMode.Screen => DrawingApiBlendMode.Screen,
             BrushBlendMode.Add => DrawingApiBlendMode.Plus,
@@ -64,12 +71,10 @@ public static class BrushBlendModes
 
     /// <summary>
     /// For the pixel perfect pen, which bypasses the brush engine and writes pixels itself. It has
-    /// only one blend point, so Overwrite has to land there instead of on a stamp.
+    /// one blend point rather than two, and it is the image one.
     /// </summary>
     public static DrawingApiBlendMode ToPixelBlendMode(this BrushBlendMode mode) =>
-        mode == BrushBlendMode.Overwrite
-            ? DrawingApiBlendMode.Src
-            : mode.ToImageBlendMode(DrawingApiBlendMode.SrcOver);
+        mode.ToImageBlendMode(DrawingApiBlendMode.SrcOver);
 
     public static DrawingApiBlendMode ToStampBlendMode(this BrushBlendMode mode, DrawingApiBlendMode brushDefault) =>
         mode switch

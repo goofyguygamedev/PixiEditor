@@ -143,6 +143,17 @@ internal class GradientFillToolExecutor : UpdateableChangeExecutor, IMidChangeUn
     {
     }
 
+    public override void OnMembersSelected(List<Guid> memberGuids)
+    {
+        // A live adjustment belongs to the layer it started on. Leaving it open after selecting
+        // another layer made toolbar changes silently keep editing the old one.
+        if (document!.SelectedStructureMember?.Id != memberGuid)
+        {
+            ForceStop();
+            onEnded!(this);
+        }
+    }
+
     public override void OnSettingsChanged(string name, object value)
     {
         SendParameters();

@@ -9,6 +9,9 @@ namespace PixiEditor.ChangeableDocument.Changeables.Graph.Nodes.FilterNodes;
 public class KernelFilterNode : FilterNode
 {
     private readonly Paint _paint = new();
+
+    // Reads neighbouring pixels: see FilterNode.SupportsIterativeRendering.
+    public override bool SupportsIterativeRendering => false;
     
     public InputProperty<Kernel> Kernel { get; }
     

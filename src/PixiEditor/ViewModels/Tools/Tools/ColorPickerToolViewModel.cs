@@ -181,21 +181,27 @@ internal class ColorPickerToolViewModel : ToolViewModel, IColorPickerHandler
         UpdateActionDisplay(ctrlIsDown, shiftIsDown);
     }
 
+    private readonly OverlaySuppression overlaySuppression = new();
+
     protected override void OnSelected(bool restoring)
     {
         if (ViewModelMain.Current.DocumentManagerSubViewModel.ActiveDocument == null)
             return;
 
         base.OnSelected(restoring);
-        ViewModelMain.Current.DocumentManagerSubViewModel.ActiveDocument.SuppressAllOverlayEvents(ToolName);
+        overlaySuppression.SuppressOn(ViewModelMain.Current.DocumentManagerSubViewModel.ActiveDocument, ToolName);
     }
 
     protected override void OnDeselecting(bool transient)
     {
+        // Lifted from the document it was put on, and unconditionally: Alt makes this tool
+        // transient, so the document can have been switched or closed in between, and leaving the
+        // suppression behind kills every overlay on it - the brush's ghost outline included.
+        overlaySuppression.Restore();
+
         if (ViewModelMain.Current.DocumentManagerSubViewModel.ActiveDocument == null)
             return;
 
         base.OnDeselecting(transient);
-        ViewModelMain.Current.DocumentManagerSubViewModel.ActiveDocument.RestoreAllOverlayEvents(ToolName);
     }
 }

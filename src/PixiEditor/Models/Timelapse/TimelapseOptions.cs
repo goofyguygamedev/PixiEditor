@@ -1,4 +1,4 @@
-using PixiEditor.Extensions.CommonApi.UserPreferences.Settings.PixiEditor;
+﻿using PixiEditor.Extensions.CommonApi.UserPreferences.Settings.PixiEditor;
 
 namespace PixiEditor.Models.Timelapse;
 
@@ -17,12 +17,17 @@ namespace PixiEditor.Models.Timelapse;
 /// How often <see cref="TimelapseCaptureTrigger.WhileDrawing"/> takes a frame for as long as a
 /// stroke is in progress.
 /// </param>
+/// <param name="CaptureEveryNthAction">
+/// How many completed actions one frame stands for under
+/// <see cref="TimelapseCaptureTrigger.OnActionComplete"/>. One keeps a frame per action.
+/// </param>
 internal readonly record struct TimelapseOptions(
     TimelapseCaptureTrigger Trigger,
     TimelapseCaptureSource Source,
     TimelapseBackground Background,
     double SweepIntervalSeconds,
-    double DrawingIntervalSeconds)
+    double DrawingIntervalSeconds,
+    int CaptureEveryNthAction = TimelapseThrottle.MinEveryNth)
 {
     /// <summary>Lower bound on the timer, so a mistyped interval cannot spin the capture loop.</summary>
     public const double MinDrawingInterval = 0.05;

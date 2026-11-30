@@ -10,6 +10,7 @@ using PixiEditor.Models.Timelapse;
 using PixiEditor.OperatingSystem;
 using PixiEditor.Helpers;
 using PixiEditor.ViewModels.Document;
+using PixiEditor.Views.Dialogs;
 
 using Drawie.Backend.Core.Surfaces.ImageData;
 
@@ -70,7 +71,8 @@ internal class TimelapseViewModel : SubViewModel<ViewModelMain>
         PixiEditorSettings.Timelapse.CaptureSource.Value,
         PixiEditorSettings.Timelapse.Background.Value,
         PixiEditorSettings.Timelapse.SweepIntervalSeconds.Value,
-        PixiEditorSettings.Timelapse.DrawingIntervalSeconds.Value);
+        PixiEditorSettings.Timelapse.DrawingIntervalSeconds.Value,
+        PixiEditorSettings.Timelapse.CaptureEveryNthAction.Value);
 
     public static double TargetDurationSeconds =>
         PixiEditorSettings.Timelapse.TargetDurationSeconds.Value;
@@ -115,6 +117,7 @@ internal class TimelapseViewModel : SubViewModel<ViewModelMain>
         PixiEditorSettings.Timelapse.Background.ValueChanged += (_, _) => ApplyOptions();
         PixiEditorSettings.Timelapse.DrawingIntervalSeconds.ValueChanged += (_, _) => ApplyOptions();
         PixiEditorSettings.Timelapse.SweepIntervalSeconds.ValueChanged += (_, _) => ApplyOptions();
+        PixiEditorSettings.Timelapse.CaptureEveryNthAction.ValueChanged += (_, _) => ApplyOptions();
 
         // The same switch exists in the File menu and in Settings, so each has to follow the other.
         PixiEditorSettings.Timelapse.Enabled.ValueChanged += (_, _) =>
@@ -188,12 +191,29 @@ internal class TimelapseViewModel : SubViewModel<ViewModelMain>
             return;
         }
 
+        // Capture the current state first so the replay ends on what is actually on screen - and
+        // before the window is shown, so the frame count it reports includes it.
+        recorder.CaptureIfChanged();
+
+        ReplayExportPopup popup = new(session.FrameCount, session.FrameSize,
+            (target, hold, progress) => RenderReplay(document, session, target, hold, progress));
+
+        await popup.ShowDialog();
+    }
+
+    /// <summary>
+    /// The export itself, handed to the window so that it can show progress while this runs and
+    /// time it afterwards.
+    /// </summary>
+    private async Task<string?> RenderReplay(DocumentViewModel document, TimelapseSession session,
+        double targetSeconds, double holdSeconds, Action<double> progress)
+    {
+        if (isExporting)
+            return null;
+
         isExporting = true;
         try
         {
-            // Capture the current state first so the replay ends on what is actually on screen.
-            recorder.CaptureIfChanged();
-
             // A whole window recording ends on a shot of the editor, which is not what anyone
             // wants to look at last. This renders the picture on its own for the closing frame.
             using Image? artOnly = PixiEditorSettings.Timelapse.ArtOnlyLastFrame.Value
@@ -201,21 +221,23 @@ internal class TimelapseViewModel : SubViewModel<ViewModelMain>
                 : null;
 
             string? outputPath = await recorder.ExportAsync(
-                session, targetDurationSeconds: TargetDurationSeconds,
-                lastFrameSeconds: LastFrameDurationSeconds, artOnlyFinalFrame: artOnly);
+                session, targetDurationSeconds: targetSeconds,
+                lastFrameSeconds: holdSeconds, artOnlyFinalFrame: artOnly, progressCallback: progress);
 
             if (outputPath is null)
             {
                 NoticeDialog.Show("TIMELAPSE_EXPORT_FAILED", "TIMELAPSE_EXPORT_REPLAY");
-                return;
+                return null;
             }
 
             IOperatingSystem.Current.OpenFolder(outputPath);
+            return outputPath;
         }
         catch (Exception e)
         {
             NoticeDialog.Show("TIMELAPSE_EXPORT_FAILED", "TIMELAPSE_EXPORT_REPLAY");
             CrashHelper.SendExceptionInfo(e);
+            return null;
         }
         finally
         {

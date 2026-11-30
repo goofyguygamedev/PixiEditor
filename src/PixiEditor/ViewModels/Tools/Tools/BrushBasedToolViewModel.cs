@@ -112,7 +112,12 @@ internal class BrushBasedToolViewModel : ToolViewModel, IBrushToolHandler
     public void OnToolSelected(bool restoring)
     {
         EnsureBrushShapeSettings();
-        ViewModelMain.Current?.DocumentManagerSubViewModel.ActiveDocument.Operations.ResetLastBrushToolUseEndPosition();
+
+        // The guard was on ViewModelMain only, so picking a brush tool with no document open -
+        // which is what the start screen is - threw here, and the throw abandoned the rest of the
+        // tool switch: the tool never became active and never got its cursor.
+        ViewModelMain.Current?.DocumentManagerSubViewModel.ActiveDocument?.Operations
+            .ResetLastBrushToolUseEndPosition();
     }
 
     public void OnPostUndoInlet()

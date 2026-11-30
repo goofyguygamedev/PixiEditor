@@ -688,10 +688,92 @@ internal class LayersViewModel : SubViewModel<ViewModelMain>
         // A live tool change would otherwise be left half finished underneath the visibility edits.
         doc.Operations.TryStopToolLinkedExecutor();
 
+        // What that cannot stop - a transform waiting to be confirmed, an image pasted and not yet
+        // placed - swallows every visibility write, and switching solo off would clear the only
+        // record of what was visible against writes that never landed, hiding those layers for
+        // good. Refused instead: the same click works once the change is committed. SoloView keeps
+        // the same guard, since the record is its own to protect.
+        if (!HiddenLayers.CanWriteVisibility(doc.BlockingUpdateableChangeActive))
+        {
+            return;
+        }
+
         SoloView solo = soloViews.GetValue(doc, _ => new SoloView());
 
         using var block = doc.Operations.StartChangeBlock();
         solo.Toggle(doc, member.Id);
+    }
+
+    /// <summary>
+    /// Shows every hidden member, with no reference to what solo thinks it did.
+    /// </summary>
+    /// <remarks>
+    /// The way back for a document that has ended up mostly switched off, whatever put it that
+    /// way. It asks nothing of solo's record of what was visible: it just turns everything on.
+    /// Solo is forgotten as well, or the next toggle would hide them again on the strength of what
+    /// it saved before - which is also why this refuses to run at all while a blocking change is
+    /// active, since the writes would be dropped and only the forgetting would stick.
+    /// </remarks>
+    [Command.Basic("PixiEditor.Layer.ShowAllLayers", "SHOW_ALL_LAYERS", "SHOW_ALL_LAYERS_DESCRIPTIVE",
+        CanExecute = "PixiEditor.HasDocument", Icon = PixiPerfectIcons.Eye, AnalyticsTrack = true)]
+    public void ShowAllLayers()
+    {
+        var doc = Owner.DocumentManagerSubViewModel.ActiveDocument;
+        if (doc is null)
+            return;
+
+        // As with soloing: a live tool change would be left half finished under the edits.
+        doc.Operations.TryStopToolLinkedExecutor();
+
+        // Whatever that left behind - a transform waiting to be confirmed, an image not yet placed
+        // - discards these writes in silence. Forgetting solo anyway would strand the layers it
+        // hid, the very thing this button is here to undo.
+        if (!HiddenLayers.CanWriteVisibility(doc.BlockingUpdateableChangeActive))
+        {
+            return;
+        }
+
+        soloViews.Remove(doc);
+
+        using var block = doc.Operations.StartChangeBlock();
+
+        foreach (IStructureMemberHandler member in doc.StructureHelper.GetAllMembers())
+        {
+            if (!member.IsVisibleBindable)
+            {
+                member.IsVisibleBindable = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs one of the effects into the layer's own pixels, with the canvas showing it as the
+    /// sliders move.
+    /// </summary>
+    /// <remarks>
+    /// The graph can do all of this and more, but a node has to be found, wired in and later tidied
+    /// away, which is a lot of ceremony for "make this noisy". This leaves nothing behind to
+    /// maintain: the pixels are changed, as one undo step, and that is the end of it.
+    /// </remarks>
+    [Command.Basic("PixiEditor.Layer.ApplyEffect", "LAYER_EFFECT_TITLE", "LAYER_EFFECT_DESCRIPTIVE",
+        CanExecute = "PixiEditor.HasDocument", Icon = PixiPerfectIcons.Noise, AnalyticsTrack = true)]
+    public async Task ApplyLayerEffect(Guid memberGuid)
+    {
+        var doc = Owner.DocumentManagerSubViewModel.ActiveDocument;
+        if (doc is null)
+            return;
+
+        IStructureMemberHandler? member = memberGuid == Guid.Empty
+            ? doc.SelectedStructureMember
+            : doc.StructureHelper.Find(memberGuid);
+
+        if (member is null || member.IsLockedBindable)
+            return;
+
+        // A live tool change would otherwise be left half finished underneath the effect.
+        doc.Operations.TryStopToolLinkedExecutor();
+
+        await new LayerEffectPopup(doc, member).ShowDialog();
     }
 
     [Command.Basic("PixiEditor.Layer.QuickAdjustColors", "QUICK_ADJUST_TITLE", "QUICK_ADJUST_DESCRIPTIVE",
@@ -765,6 +847,8 @@ internal class LayersViewModel : SubViewModel<ViewModelMain>
         MenuItemPath = "IMAGE/IMAGE_EFFECTS/FX_REDUCE_NOISE", MenuItemOrder = 51, Icon = PixiPerfectIcons.Blur)]
     [Command.Basic("PixiEditor.Layer.EffectPixelGlow", typeof(PixelGlowNode), "FX_PIXEL_GLOW", "IMAGE_EFFECT_DESCRIPTIVE", CanExecute = "PixiEditor.HasDocument",
         MenuItemPath = "IMAGE/IMAGE_EFFECTS/FX_PIXEL_GLOW", MenuItemOrder = 52, Icon = PixiPerfectIcons.Sun)]
+    [Command.Basic("PixiEditor.Layer.EffectAddNoise", typeof(AddNoiseNode), "FX_ADD_NOISE", "IMAGE_EFFECT_DESCRIPTIVE", CanExecute = "PixiEditor.HasDocument",
+        MenuItemPath = "IMAGE/IMAGE_EFFECTS/FX_ADD_NOISE", MenuItemOrder = 53, Icon = PixiPerfectIcons.Noise)]
     public void AddImageEffect(Type effectNodeType)
     {
         var doc = Owner.DocumentManagerSubViewModel.ActiveDocument;

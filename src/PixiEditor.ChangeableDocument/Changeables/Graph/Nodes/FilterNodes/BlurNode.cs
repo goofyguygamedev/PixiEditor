@@ -16,6 +16,9 @@ public class BlurNode : FilterNode
 
     protected override CacheTriggerFlags CacheTrigger => CacheTriggerFlags.Inputs | CacheTriggerFlags.RenderSize | CacheTriggerFlags.ChunkResolution;
 
+    // Reads neighbouring pixels: see FilterNode.SupportsIterativeRendering.
+    public override bool SupportsIterativeRendering => false;
+
     public BlurNode()
     {
         PreserveAlpha = CreateInput("PreserveAlpha", "PRESERVE_ALPHA", true);

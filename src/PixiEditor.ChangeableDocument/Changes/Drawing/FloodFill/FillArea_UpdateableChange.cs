@@ -141,7 +141,8 @@ internal class FillArea_UpdateableChange : UpdateableChange
         foreach (VecI point in points)
         {
             var filled = FloodFillHelper.FloodFill(membersToReference, target, selection, point, parameters.Color,
-                parameters.Tolerance, frame, lockTransparency, parameters.FillMode, parameters.Contiguous, null);
+                parameters.Tolerance, frame, lockTransparency, parameters.FillMode, parameters.Contiguous, null, image,
+                sampleDestination: !parameters.ReferenceAll);
 
             // The image is told to copy what it is given. Handing it these chunks by reference
             // would be faster, but the draw happens later, off this thread, and a live fill rebuilds

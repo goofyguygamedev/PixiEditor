@@ -64,7 +64,7 @@ internal class TimelapseRecorder
     public const int MaxCaptureLongEdge = 1080;
 
     /// <summary>Floor on replay length, so a handful of actions doesn't produce an unwatchable blip.</summary>
-    private const double MinReplaySeconds = 2;
+    public const double MinReplaySeconds = 2;
 
     public static string RootFolder { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -79,6 +79,13 @@ internal class TimelapseRecorder
     private Task writeChain = Task.CompletedTask;
 
     private DispatcherTimer? sweepTimer;
+
+    /// <summary>
+    /// Completed actions since the last frame was taken, for
+    /// <see cref="TimelapseOptions.CaptureEveryNthAction"/>. Any capture resets it, the sweep
+    /// included, so a frame the safety net takes also restarts the count.
+    /// </summary>
+    private int actionsSinceCapture;
     private bool reportedCaptureFailure;
 
     /// <summary>Colour of the dark squares when the replay is exported on a checkerboard.</summary>
@@ -320,6 +327,12 @@ internal class TimelapseRecorder
         if (!IsRecording)
             return;
 
+        // Counted before the coalescing guard below, so actions that arrive while a capture is
+        // still queued are not silently worth nothing towards the next one.
+        actionsSinceCapture++;
+        if (!TimelapseThrottle.ShouldCapture(actionsSinceCapture, Options.CaptureEveryNthAction))
+            return;
+
         // The boundary fires from inside change processing, before the scene has finished
         // rendering. Posting at Background priority lets that settle first, so the frame written is
         // the canvas the artist is actually looking at. The coalescing guard only collapses
@@ -399,6 +412,7 @@ internal class TimelapseRecorder
             return false;
 
         session.LastCapturedChangeGuid = changeGuid;
+        actionsSinceCapture = 0;
         Captured?.Invoke();
         return true;
     }
@@ -539,7 +553,10 @@ internal class TimelapseRecorder
     {
         using Image snapshot = surface.DrawingSurface.Snapshot();
         using MemoryStream stream = new();
-        snapshot.Encode(EncodedImageFormat.Png).SaveTo(stream);
+
+        // The encoded buffer is a native object too, and this runs once per captured frame.
+        using ImgData encoded = snapshot.Encode(EncodedImageFormat.Png);
+        encoded.SaveTo(stream);
         return stream.ToArray();
     }
 
@@ -591,7 +608,7 @@ internal class TimelapseRecorder
         Console.Error.WriteLine($"Timelapse frame capture failed; recording may be incomplete. {e}");
     }
 
-    private static VecI ToEvenSize(VecI size) =>
+    public static VecI ToEvenSize(VecI size) =>
         new(Math.Max(2, size.X + (size.X % 2)), Math.Max(2, size.Y + (size.Y % 2)));
 
     /// <summary>
@@ -615,7 +632,7 @@ internal class TimelapseRecorder
     /// Resolution the replay is encoded at. Pixel-art canvases are scaled by a whole number so
     /// every source pixel becomes an identical block; anything already large is left alone.
     /// </summary>
-    private static VecI GetExportSize(VecI frameSize)
+    public static VecI GetExportSize(VecI frameSize)
     {
         if (frameSize.X <= 0 || frameSize.Y <= 0)
             return ToEvenSize(new VecI(TargetLongEdge, TargetLongEdge));
@@ -698,11 +715,22 @@ internal class TimelapseRecorder
             QualityPreset = QualityPreset.VeryHigh
         };
 
-        // The renderer takes ownership of the images and disposes them itself.
-        bool success = await renderer.RenderAsync(
-            composited, outputPath, cancellationToken, progressCallback);
+        try
+        {
+            bool success = await renderer.RenderAsync(
+                composited, outputPath, cancellationToken, progressCallback);
 
-        return success ? outputPath : null;
+            return success ? outputPath : null;
+        }
+        finally
+        {
+            // The renderer only disposes the encoded copies it makes; the images are ours to put
+            // back, and a whole replay's worth of them is a few hundred megabytes of pixels.
+            foreach (Image frame in composited)
+            {
+                frame.Dispose();
+            }
+        }
     }
 
     /// <summary>

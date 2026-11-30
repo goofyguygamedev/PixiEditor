@@ -73,6 +73,21 @@ public static class PixelAdjust
         return output;
     }
 
+    internal static void AdjustSaturation(Span<byte> rgb, double amount)
+    {
+        var (hue, saturation, lightness) = ToHsl(rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0);
+        // A grey pixel has no hue to intensify.
+        if (saturation == 0)
+        {
+            return;
+        }
+
+        var (red, green, blue) = ToRgb(hue, Push(saturation, amount), lightness);
+        rgb[0] = Byte(red);
+        rgb[1] = Byte(green);
+        rgb[2] = Byte(blue);
+    }
+
     /// <summary>
     /// Moves a 0-1 value by a -1 to 1 amount, so that 1 reaches the top and -1 reaches the bottom
     /// without ever overshooting. A plain multiply would clip everything bright to white at once.

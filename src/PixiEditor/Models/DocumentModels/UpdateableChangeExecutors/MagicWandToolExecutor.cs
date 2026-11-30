@@ -27,6 +27,7 @@ internal class MagicWandToolExecutor : UpdateableChangeExecutor, IMidChangeUndoa
     private bool considerRenderOutput;
     private List<Guid>? memberGuids;
     private SelectionMode mode;
+    private bool selectAllMatchingColors;
     private string renderOutput = string.Empty;
     private VecI lastPos;
     private bool finished;
@@ -48,21 +49,22 @@ internal class MagicWandToolExecutor : UpdateableChangeExecutor, IMidChangeUndoa
     {
         magicWand = GetHandler<IMagicWandToolHandler>();
         renderOutput = GetHandler<WindowViewModel>().LastActiveViewport?.RenderOutputName ?? string.Empty;
-        var members = document!.ExtractSelectedLayers(true).ToList();
+        var members = document!.ExtractSelectedLayers(includeFoldersWithMask: true, primaryOnly: true).ToList();
 
         if (magicWand is null || members.Count == 0)
             return ExecutionState.Error;
 
-        // Read once, at the click: both come from the modifiers held at that moment, and letting
-        // them change underneath a live selection would turn an add into a replace halfway through.
+        // Keep the click's modifiers for the lifetime of the selection. Releasing Alt to reach
+        // the tolerance slider must still search disconnected matches.
         mode = magicWand.ResultingSelectionMode;
+        selectAllMatchingColors = controller!.AltPressed;
 
         memberGuids = members;
         considerRenderOutput = magicWand.DocumentScope == DocumentScope.Canvas;
         if (considerRenderOutput)
             memberGuids = null;
 
-        lastPos = controller!.LastPixelPosition;
+        lastPos = controller.LastPixelPosition;
 
         Send();
 
@@ -137,7 +139,7 @@ internal class MagicWandToolExecutor : UpdateableChangeExecutor, IMidChangeUndoa
             return;
 
         float tolerance = (float)magicWand.Tolerance;
-        bool contiguous = magicWand.ResultingContiguous;
+        bool contiguous = !selectAllMatchingColors && magicWand.Contiguous;
 
         if (lastSent == (lastPos, tolerance, contiguous))
             return;

@@ -76,14 +76,57 @@ public class EdgeShaderTests
         Assert.Equal(0f, At(amounts, 5, 5));
     }
 
+    /// <summary>
+    /// The fault this guards. Walking off the canvas used to count as finding no edge, so a shape
+    /// drawn to the border could not be shaded from that side and anything filling the canvas could
+    /// not be shaded at all - the angle was simply ignored.
+    /// </summary>
     [Fact]
-    public void TheCanvasBorderIsNotAnEdge()
+    public void TheCanvasBorderIsAnEdge()
     {
         int[] regions = new int[Size * Size];
 
         float[] amounts = EdgeShader.Compute(regions, Size, Size, new EdgeShadeShape(0, 360, 3, ShadeFalloff.Hard, 1));
 
-        Assert.All(amounts, amount => Assert.Equal(0f, amount));
+        Assert.Equal(1f, At(amounts, 0, 5));
+        Assert.Equal(1f, At(amounts, Size - 1, 5));
+        Assert.Equal(1f, At(amounts, 5, 0));
+        Assert.Equal(1f, At(amounts, 5, Size - 1));
+        Assert.Equal(0f, At(amounts, 5, 5));
+    }
+
+    [Fact]
+    public void TheBorderIsShadedOnlyOnTheSideTheAngleAsksFor()
+    {
+        int[] regions = new int[Size * Size];
+
+        float[] amounts = EdgeShader.Compute(regions, Size, Size, new EdgeShadeShape(0, 0, 2, ShadeFalloff.Hard, 1));
+
+        Assert.Equal(1f, At(amounts, Size - 1, 5));
+        Assert.Equal(0f, At(amounts, 0, 5));
+        Assert.Equal(0f, At(amounts, 5, 5));
+    }
+
+    [Fact]
+    public void AShapeMeetingTheBorderIsShadedAlongIt()
+    {
+        // Half the canvas filled, cut off by the right hand border: the light from the right has to
+        // land on that cut, which is the case an artist hits with a sprite drawn to the edge.
+        int[] regions = new int[Size * Size];
+        Array.Fill(regions, EdgeShader.NoRegion);
+        for (int y = 0; y < Size; y++)
+        {
+            for (int x = Size / 2; x < Size; x++)
+            {
+                regions[(y * Size) + x] = 0;
+            }
+        }
+
+        float[] amounts = EdgeShader.Compute(regions, Size, Size, new EdgeShadeShape(0, 0, 2, ShadeFalloff.Hard, 1));
+
+        Assert.Equal(1f, At(amounts, Size - 1, 5));
+        Assert.Equal(1f, At(amounts, Size - 2, 5));
+        Assert.Equal(0f, At(amounts, Size / 2, 5));
     }
 
     [Fact]

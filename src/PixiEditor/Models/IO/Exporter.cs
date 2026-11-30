@@ -226,7 +226,8 @@ internal class Exporter
     {
         using var snapshot = surface.DrawingSurface.Snapshot();
         using var fileStream = new FileStream(path, FileMode.Create);
-        snapshot.Encode(EncodedImageFormat.Png).SaveTo(fileStream);
+        using ImgData encoded = snapshot.Encode(EncodedImageFormat.Png);
+        encoded.SaveTo(fileStream);
     }
 
     public static void SaveAsGZippedBytes(string path, Surface surface)

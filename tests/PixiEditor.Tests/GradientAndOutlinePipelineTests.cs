@@ -162,6 +162,49 @@ public class GradientAndOutlinePipelineTests : PixiEditorTest
         Assert.Equal(0, PixelAt(tracker, layer, 3, 8).A);
     }
 
+    [Theory]
+    [InlineData(OutlineTarget.Shape)]
+    [InlineData(OutlineTarget.ColorArea)]
+    [InlineData(OutlineTarget.WholeLayer)]
+    public void OutliningALayerIgnoresMatchingArtworkOnAdjacentLayers(OutlineTarget target)
+    {
+        var (tracker, layer) = CreateBlock();
+        using var disposable = tracker;
+        Guid neighbor = Guid.NewGuid();
+        Run(tracker, new CreateStructureMember_Action(tracker.Document.NodeGraph.OutputNode!.Id,
+            neighbor, typeof(ImageLayerNode)), new ChangeBoundary_Action());
+
+        Select(tracker, new RectD(12, 4, 4, 8));
+        Run(tracker,
+            new FloodFill_Action(neighbor, new VecI(13, 5), Orange, false, 0f, FloodFillMode.Overlay, false, true, 0),
+            new ClearSelection_Action(), new ChangeBoundary_Action());
+
+        Outline(tracker, layer, BlackOutline(target));
+
+        Assert.Equal(Black, PixelAt(tracker, layer, 12, 8));
+        Assert.Equal(0, PixelAt(tracker, layer, 13, 8).A);
+        Assert.Equal(Orange, PixelAt(tracker, neighbor, 12, 8));
+        Assert.Equal(Orange, PixelAt(tracker, neighbor, 15, 8));
+        Assert.Equal(0, PixelAt(tracker, neighbor, 11, 8).A);
+    }
+
+    [Fact]
+    public void TheOutsideOutlinePreservesSemiTransparentPixelsInsideTheShape()
+    {
+        var (tracker, layer) = CreateBlock();
+        using var disposable = tracker;
+
+        Select(tracker, new RectD(6, 6, 4, 4));
+        Run(tracker, new FloodFill_Action(layer, new VecI(7, 7), new Color(201, 19, 172, 27),
+            false, 0f, FloodFillMode.Replace, false, true, 0), new ClearSelection_Action(), new ChangeBoundary_Action());
+        Color original = PixelAt(tracker, layer, 7, 7);
+
+        Outline(tracker, layer, BlackOutline());
+
+        Assert.Equal(Black, PixelAt(tracker, layer, 3, 8));
+        Assert.Equal(original, PixelAt(tracker, layer, 7, 7));
+    }
+
     [Fact]
     public void ClickingEmptySpaceOutlinesNothing()
     {

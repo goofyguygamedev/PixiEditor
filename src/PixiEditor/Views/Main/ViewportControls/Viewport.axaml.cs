@@ -454,6 +454,13 @@ internal partial class Viewport : UserControl, INotifyPropertyChanged
 
         Scene.PointerExited += (sender, args) => IsOverCanvas = false;
         Scene.PointerEntered += (sender, args) => IsOverCanvas = true;
+
+        // Enter and exit alone are not enough to rely on. An overlay appearing under the cursor
+        // can raise an exit with no matching enter, and this flag is what hides the brush's ghost
+        // shape - so once it stuck false the outline was gone until the pointer was taken off the
+        // canvas and brought back. A move over the scene means the pointer is on it, whatever the
+        // enter and exit events claimed, so this puts it right on the next movement.
+        Scene.PointerMoved += (sender, args) => IsOverCanvas = true;
         Scene.ScaleChanged += OnScaleChanged;
     }
 

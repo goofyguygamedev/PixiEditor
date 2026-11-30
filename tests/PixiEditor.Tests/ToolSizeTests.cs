@@ -1,5 +1,6 @@
 ﻿using Avalonia.Headless.XUnit;
 using PixiEditor.UI.Common.Controls;
+using PixiEditor.Models.Handlers;
 using PixiEditor.ViewModels;
 using PixiEditor.ViewModels.Tools.ToolSettings.Settings;
 using PixiEditor.ViewModels.Tools.ToolSettings.Toolbars;
@@ -40,6 +41,51 @@ public class ToolSizeTests : FullPixiEditorTest
         size.Value = -8;
         Assert.Equal(1, size.Value);
     }
+
+    /// <summary>
+    /// The fault this guards. Both line tools are built from the shape toolbar, which allows a
+    /// stroke of zero because a filled shape with no outline is a real thing to want - but a line
+    /// is nothing except its stroke, so the slider let you set a line that cannot be seen.
+    /// </summary>
+    [AvaloniaFact]
+    public void NeitherLineToolCanBeSetToNoWidth()
+    {
+        foreach (IToolHandler tool in LineTools())
+        {
+            SizeSettingViewModel? stroke =
+                tool.Toolbar.GetSetting(nameof(ShapeToolbar.ToolSize)) as SizeSettingViewModel;
+
+            Assert.NotNull(stroke);
+            Assert.True(stroke!.Min >= 1, $"{tool.GetType().Name} allows a minimum of {stroke.Min}");
+
+            stroke.Value = 0;
+            Assert.True(stroke.Value >= 1, $"{tool.GetType().Name} took a width of {stroke.Value}");
+        }
+    }
+
+    [AvaloniaFact]
+    public void AFilledShapeMayStillHaveNoOutline()
+    {
+        // The other side of it: zero is deliberate for the shapes, and raising their minimum would
+        // take away the filled rectangle with no outline.
+        IToolHandler? rectangle = ViewModelMain.Current!.ToolsSubViewModel.AllToolSets
+            .SelectMany(set => set.Tools)
+            .FirstOrDefault(tool => tool.GetType().Name.Contains("RectangleTool"));
+
+        Assert.NotNull(rectangle);
+
+        SizeSettingViewModel stroke =
+            (SizeSettingViewModel)rectangle!.Toolbar.GetSetting(nameof(ShapeToolbar.ToolSize))!;
+
+        stroke.Value = 0;
+        Assert.Equal(0, stroke.Value);
+    }
+
+    private static IEnumerable<IToolHandler> LineTools() =>
+        ViewModelMain.Current!.ToolsSubViewModel.AllToolSets
+            .SelectMany(set => set.Tools)
+            .Where(tool => tool is VectorLineToolViewModel or RasterLineToolViewModel)
+            .DistinctBy(tool => tool.GetType());
 
     [AvaloniaFact]
     public void ASizeThatIsAllowedToBeZeroStillCanBe()

@@ -393,16 +393,20 @@ internal class DocumentOperationsModule : IDocumentOperations
     /// Delete the member with the <paramref name="guidValue"/>
     /// </summary>
     /// <param name="guidValue">The Guid of the layer</param>
+    /// <remarks>
+    /// Deletes the member, selection or no selection. This used to clear the selected pixels
+    /// instead whenever there was a selection, which made the Layers panel's own delete button
+    /// leave the layer behind and empty it out - and did the same to the two places in here that
+    /// delete a member as part of something else, so converting a layer to a nested document left
+    /// the original, and a click of the line tool that drew nothing left the empty layer it had
+    /// made. Delete means one thing or the other depending on where the key was pressed, which is
+    /// a question for the command that was invoked: PixiEditor.Document.DeleteSelected asks it for
+    /// the viewport, and that is the right place for it.
+    /// </remarks>
     public void DeleteStructureMember(Guid guidValue)
     {
         if (Internals.ChangeController.IsBlockingChangeActive)
             return;
-
-        if (Document.SelectionPathBindable?.IsEmpty == false)
-        {
-            DeleteSelectedPixels(Document.AnimationHandler.ActiveFrameBindable);
-            return;
-        }
 
         Internals.ChangeController.TryStopActiveExecutor();
 
@@ -413,16 +417,12 @@ internal class DocumentOperationsModule : IDocumentOperations
     /// Deletes all members with the <paramref name="guids"/>
     /// </summary>
     /// <param name="guids">The Guids of the layers to delete</param>
+    /// <remarks>See <see cref="DeleteStructureMember"/>: a selection does not turn this into a
+    /// pixel delete.</remarks>
     public void DeleteStructureMembers(IReadOnlyList<Guid> guids, bool selectNext = true)
     {
         if (Internals.ChangeController.IsBlockingChangeActive)
             return;
-
-        if (Document.SelectionPathBindable?.IsEmpty == false)
-        {
-            DeleteSelectedPixels(Document.AnimationHandler.ActiveFrameBindable);
-            return;
-        }
 
         Internals.ChangeController.TryStopActiveExecutor();
 
@@ -625,14 +625,22 @@ internal class DocumentOperationsModule : IDocumentOperations
     {
         IMidChangeUndoableExecutor executor =
             Internals.ChangeController.TryGetExecutorFeature<IMidChangeUndoableExecutor>();
+
+        MergeProbe.Mark($"Undo pressed: midChangeExecutor={executor?.GetType().Name ?? "none"} " +
+                        $"canUndo={executor?.CanUndo} blocking={Internals.ChangeController.IsBlockingChangeActive}");
+
         if (executor is { CanUndo: true })
         {
+            MergeProbe.Write("undo", "routed to the tool's own undo stack, document history untouched");
             executor.OnMidChangeUndo();
             return;
         }
 
         if (Internals.ChangeController.IsBlockingChangeActive)
+        {
+            MergeProbe.Write("undo", "dropped: a blocking change is active");
             return;
+        }
 
         Internals.ChangeController.TryStopActiveExecutor();
         Internals.ActionAccumulator.AddActions(new Undo_Action());
@@ -702,6 +710,11 @@ internal class DocumentOperationsModule : IDocumentOperations
     /// </param>
     public void MergeStructureMembers(IReadOnlyList<Guid> members, Guid? keepNameOf = null)
     {
+        MergeProbe.Mark($"MergeStructureMembers [{string.Join(", ", members.Select(MergeProbe.Short))}] " +
+                        $"keepNameOf={(keepNameOf is null ? "none" : MergeProbe.Short(keepNameOf.Value))} " +
+                        $"blocking={Internals.ChangeController.IsBlockingChangeActive} " +
+                        $"activeExecutor={Internals.ChangeController.GetType().Name}");
+
         if (Internals.ChangeController.IsBlockingChangeActive || members.Count < 2)
             return;
 
@@ -788,14 +801,18 @@ internal class DocumentOperationsModule : IDocumentOperations
     /// Starts a transform on the selected area
     /// </summary>
     /// <param name="toolLinked">Is this transform started by a tool</param>
-    public void TransformSelectedArea(bool toolLinked)
+    /// <param name="moveAllLayers">
+    /// Start with the scope holding Alt would have given: every raster layer the selection
+    /// crosses, rather than the layers picked in the panel.
+    /// </param>
+    public void TransformSelectedArea(bool toolLinked, bool moveAllLayers = false)
     {
         if (Internals.ChangeController.IsBlockingChangeActive && !toolLinked)
             return;
 
         Internals.ChangeController.TryStopActiveExecutor();
 
-        Internals.ChangeController.TryStartExecutor(new TransformSelectedExecutor(toolLinked));
+        Internals.ChangeController.TryStartExecutor(new TransformSelectedExecutor(toolLinked, moveAllLayers));
     }
 
     /// <summary>
@@ -1059,6 +1076,32 @@ internal class DocumentOperationsModule : IDocumentOperations
     public void EndAdjustColors(bool keep)
     {
         Internals.ActionAccumulator.AddFinishedActions(new EndAdjustColors_Action());
+
+        if (!keep)
+        {
+            Internals.ActionAccumulator.AddFinishedActions(new Undo_Action());
+        }
+    }
+
+    /// <summary>
+    /// Runs a layer effect into the member's own pixels, re-tuning the live one if there already is
+    /// one. Nothing is committed until <see cref="EndLayerEffect"/>.
+    /// </summary>
+    public void ApplyLayerEffect(IStructureMemberHandler member, LayerEffectSettings settings)
+    {
+        if (Internals.ChangeController.IsBlockingChangeActive)
+            return;
+
+        bool drawOnMask = member is not ILayerHandler layer || layer.ShouldDrawOnMask;
+
+        Internals.ActionAccumulator.AddActions(new ApplyLayerEffect_Action(member.Id, settings, drawOnMask,
+            Document.AnimationHandler.ActiveFrameBindable));
+    }
+
+    /// <summary>Keeps the live effect as one undo step, or throws it away.</summary>
+    public void EndLayerEffect(bool keep)
+    {
+        Internals.ActionAccumulator.AddFinishedActions(new EndApplyLayerEffect_Action());
 
         if (!keep)
         {

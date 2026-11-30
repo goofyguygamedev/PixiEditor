@@ -2,7 +2,9 @@
 using Avalonia.Input;
 using Avalonia.Threading;
 using PixiEditor.Models.AnalyticsAPI;
+using PixiEditor.Helpers;
 using PixiEditor.Models.Commands.Attributes.Commands;
+using PixiEditor.Models.Handlers.Tools;
 using PixiEditor.ViewModels.Dock;
 using PixiEditor.ViewModels.Document;
 
@@ -287,13 +289,27 @@ internal class AnimationsViewModel : SubViewModel<ViewModelMain>
         document.Operations.SetActiveFrame((int)value);
     }
 
+    /// <summary>
+    /// Whether the arrow keys are busy moving something, so stepping the frame has to stand down.
+    /// </summary>
+    /// <remarks>
+    /// Left and Right are bound to both, and every command on a key is run. The move tool counts
+    /// even with its box down, because a nudge now raises the box itself - without this, one press
+    /// would both move the layer and change the frame.
+    /// </remarks>
     private bool IsTransforming()
     {
         var activeDocument = Owner.DocumentManagerSubViewModel.ActiveDocument;
         if (activeDocument is null)
             return false;
 
-        return activeDocument.TransformViewModel.TransformActive || activeDocument.LineToolOverlayViewModel.IsEnabled
-                                                                 || activeDocument.PathOverlayViewModel.IsActive;
+        bool overlayActive = activeDocument.TransformViewModel.TransformActive ||
+                             activeDocument.LineToolOverlayViewModel.IsEnabled ||
+                             activeDocument.PathOverlayViewModel.IsActive;
+
+        return ArrowKeyNudge.ShouldMoveObject(
+            overlayActive,
+            Owner.ToolsSubViewModel.ActiveTool is IMoveToolHandler,
+            activeDocument.SelectedStructureMember is not null);
     }
 }

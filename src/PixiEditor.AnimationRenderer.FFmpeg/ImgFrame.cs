@@ -48,6 +48,15 @@ public class ImgFrame : IVideoFrame, IDisposable
         } 
     }
 
+    /// <summary>
+    /// Releases the encoded copy this made, and not the <see cref="Image"/> it was handed.
+    /// </summary>
+    /// <remarks>
+    /// The image belongs to whoever is rendering: the video export disposes its frames itself once
+    /// the render is over. Taking it here would be a double release for that caller. The timelapse
+    /// export used to assume the opposite - that handing an image to the renderer gave it away -
+    /// and so leaked every frame of every replay it ever made.
+    /// </remarks>
     public void Dispose()
     {
         encoded.Dispose();

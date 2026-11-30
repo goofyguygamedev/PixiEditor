@@ -5,6 +5,7 @@ using PixiEditor.ChangeableDocument.ChangeInfos.Animation;
 using PixiEditor.ChangeableDocument.ChangeInfos.NodeGraph;
 using PixiEditor.ChangeableDocument.ChangeInfos.Structure;
 using PixiEditor.ChangeableDocument.Changes.NodeGraph;
+using PixiEditor.ChangeableDocument.Helpers;
 
 namespace PixiEditor.ChangeableDocument.Changes.Structure;
 
@@ -32,7 +33,12 @@ internal class DeleteStructureMember_Change : Change
 
         originalConnections = NodeOperations.CreateConnectionsData(member);
 
-        savedCopy = (StructureNode)member.Clone(true);
+        // Restoring a deleted layer must never turn temporary pixels into committed artwork.
+        savedCopy = (StructureNode)member.Clone(preserveGuids: true, includePendingRasterChanges: false);
+
+        MergeProbe.Write("delete", $"snapshot {MergeProbe.Short(memberGuid)} '{member.MemberName}' " +
+                                   $"live={MergeProbe.Fingerprint((member as ImageLayerNode)?.GetLayerImageAtFrame(0))} " +
+                                   $"saved={MergeProbe.Fingerprint((savedCopy as ImageLayerNode)?.GetLayerImageAtFrame(0))}");
 
         savedKeyFrameGroup = DeleteNode_Change.CloneGroupKeyFrame(document, memberGuid);
 
@@ -86,6 +92,9 @@ internal class DeleteStructureMember_Change : Change
     public override OneOf<None, IChangeInfo, List<IChangeInfo>> Revert(Document doc)
     {
         var copy = (StructureNode)savedCopy!.Clone(true);
+
+        MergeProbe.Write("delete", $"restore {MergeProbe.Short(memberGuid)} '{copy.MemberName}' " +
+                                   $"{MergeProbe.Fingerprint((copy as ImageLayerNode)?.GetLayerImageAtFrame(0))}");
 
         doc.NodeGraph.AddNode(copy);
 

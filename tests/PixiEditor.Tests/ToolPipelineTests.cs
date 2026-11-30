@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Avalonia.Headless.XUnit;
 using Avalonia.Platform;
 using Drawie.Backend.Core.ColorsImpl;
@@ -283,14 +283,40 @@ public class ToolPipelineTests : FullPixiEditorTest
         var (tracker, _, _) = CreateBlock();
 
         Run(tracker, new ClearSelection_Action(), new ChangeBoundary_Action());
-        (List<string> undo, List<string> redo) = tracker.GetHistoryLabels();
+        (List<string> undo, bool truncated, List<string> redo) = tracker.GetHistoryLabels(150);
 
         Assert.Equal("Clear Selection", undo[^1]);
+        Assert.False(truncated);
         Assert.Empty(redo);
 
         Run(tracker, new Undo_Action());
-        (undo, redo) = tracker.GetHistoryLabels();
+        (undo, truncated, redo) = tracker.GetHistoryLabels(150);
 
         Assert.Equal("Clear Selection", Assert.Single(redo));
+    }
+
+    [AvaloniaFact]
+    public void HistoryNamesOnlyTheStepsAskedFor()
+    {
+        // The panel shows a fixed number of steps. Naming the rest was work thrown away, and it
+        // grew with the session, so asking for a number has to actually limit what is built.
+        var (tracker, _, _) = CreateBlock();
+
+        Run(tracker, new ClearSelection_Action(), new ChangeBoundary_Action());
+
+        // However many steps the document has taken to get here.
+        (List<string> all, bool allTruncated, _) = tracker.GetHistoryLabels(int.MaxValue - 1);
+        Assert.False(allTruncated);
+
+        // Asking for exactly what there is names all of it and reports nothing left out.
+        (List<string> undo, bool truncated, _) = tracker.GetHistoryLabels(all.Count);
+        Assert.Equal(all, undo);
+        Assert.False(truncated);
+
+        // One fewer drops the oldest, keeps the newest, and says so.
+        (undo, truncated, _) = tracker.GetHistoryLabels(all.Count - 1);
+        Assert.Equal(all.Count - 1, undo.Count);
+        Assert.Equal(all[^1], undo[^1]);
+        Assert.True(truncated);
     }
 }

@@ -485,6 +485,11 @@ internal class DocumentUpdater
         }
         */
 
+        // Members arrive hidden when a document is loaded that was saved that way, so the count
+        // cannot wait for somebody to toggle an eye - the offer would be missing exactly when a
+        // document is reopened still in the state that needed rescuing.
+        doc.RecountHiddenMembers();
+
         doc.InternalRaiseLayersChanged(new LayersChangedEventArgs(info.Id, LayerAction.Add));
     }
 
@@ -511,6 +516,7 @@ internal class DocumentUpdater
         }
 
         doc.ClearSoftSelectedMembers();
+        doc.RecountHiddenMembers();
         doc.InternalRaiseLayersChanged(new LayersChangedEventArgs(info.Id, LayerAction.Remove));
     }
 
@@ -518,6 +524,7 @@ internal class DocumentUpdater
     {
         IStructureMemberHandler? memberVM = doc.StructureHelper.FindOrThrow(id);
         memberVM.SetIsVisible(isVisible);
+        doc.RecountHiddenMembers();
         if (memberVM.InputPropertyMap.TryGetValue(StructureNode.IsVisiblePropertyName, out var propHandler))
         {
             propHandler.InternalSetValue(isVisible);

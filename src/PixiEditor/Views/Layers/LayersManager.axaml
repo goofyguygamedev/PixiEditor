@@ -60,6 +60,17 @@
                     Content="{DynamicResource icon-trash}"
                     FlowDirection="LeftToRight" />
                 <Button
+                    Command="{xaml:Command PixiEditor.Layer.ShowAllLayers}" Height="24" Width="24"
+                    uiExt:Translator.TooltipKey="SHOW_ALL_LAYERS"
+                    Cursor="Hand"
+                    HorizontalAlignment="Stretch" Margin="0,0,5,0"
+                    DockPanel.Dock="Left"
+                    Classes="pixi-icon"
+                    Focusable="False"
+                    IsVisible="{Binding DataContext.ActiveDocument.CanShowAllLayers, ElementName=layersManager, FallbackValue=False}"
+                    Content="{DynamicResource icon-eye}"
+                    FlowDirection="LeftToRight" />
+                <Button
                     Command="{xaml:Command PixiEditor.Layer.MergeWithBelow}" Height="24" Width="24"
                     uiExt:Translator.TooltipKey="MERGE_WITH_BELOW" Cursor="Hand"
                     DockPanel.Dock="Right"

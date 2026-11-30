@@ -254,7 +254,9 @@ internal class ChangeExecutionController
         LeftMousePressed = true;
         RightMousePressed = args.Properties.IsRightButtonPressed;
 
+        // A click can be the first event at this point, especially with pen or touch input.
         lastPrecisePos = args.Point.PositionOnCanvas;
+        lastPixelPos = (VecI)lastPrecisePos.Floor();
 
         // Some drivers do not report pressure for pointer down events. For example it happens on X11. We set pressure to 0, so Brush Engine does not
         // draw a blob with 0.5 pressure on each start of stroke.

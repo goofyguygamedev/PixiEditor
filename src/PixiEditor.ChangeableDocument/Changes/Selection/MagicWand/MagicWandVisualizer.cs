@@ -56,7 +56,9 @@ internal class MagicWandVisualizer
 
             using (FileStream stream = new FileStream(Path.Join(FilePath, $"Frame {i}_{CurrentContext}.png"), FileMode.Create))
             {
-                surface.Snapshot().Encode().SaveTo(stream);
+                using Image snapshot = surface.Snapshot();
+                using ImgData encoded = snapshot.Encode();
+                encoded.SaveTo(stream);
             }
 
             previousImage = surface.Snapshot();

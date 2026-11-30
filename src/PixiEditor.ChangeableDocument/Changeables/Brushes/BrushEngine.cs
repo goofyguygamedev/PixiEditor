@@ -30,6 +30,9 @@ public class BrushEngine : IDisposable
 
     private static int nextRenderId = 0;
     private int stamps = 0;
+
+    /// <summary>Dabs laid since the state was last reset, which is what a stroke costs.</summary>
+    internal int StampCount => stamps;
     private TextureCache cache = new();
     private VecD lastPos;
     private VecD startPos;
@@ -41,6 +44,18 @@ public class BrushEngine : IDisposable
     private Matrix3X3 lastCachedTransform = Matrix3X3.Identity;
     private readonly List<RecordedPoint> pointsHistory = new();
     private readonly Dictionary<Guid, BrushGraphRequirements> graphRequirements = new();
+
+    /// <summary>The requirements for the batch of dabs being laid, if already established.</summary>
+    private BrushGraphRequirements? batchRequirements;
+
+    /// <summary>
+    /// How many times the brush's graph has been hashed to check the cached requirements. One per
+    /// batch of dabs is right; one per dab is the fault this counter exists to catch, and on a fast
+    /// stroke that is one per pixel travelled.
+    /// </summary>
+    internal int GraphHashChecks { get; private set; }
+
+    private Guid batchRequirementsNode;
     private VectorPath? brushShapeCache;
     private int cachedShapeHash;
     Texture? startingSampleTexture = null;
@@ -66,6 +81,7 @@ public class BrushEngine : IDisposable
         lastPos = VecD.Zero;
         lastPressure = 1.0;
         cachedShapeHash = 0;
+        batchRequirements = null;
         brushShapeCache?.Dispose();
         startPos = VecD.Zero;
         drawnOnce = false;
@@ -252,6 +268,9 @@ public class BrushEngine : IDisposable
         ColorSpace cs,
         SamplingOptions samplingOptions, BudgetedCall? computationBudget, BrushOutputNode brushNode)
     {
+        // One check of the graph per batch of dabs rather than one per dab; see GetRequirements.
+        batchRequirements = null;
+
         float strokeWidth = brushData.StrokeWidth;
         float spacing = brushNode.Spacing.Value / 100f;
         int startingIndex = Math.Max(lastAppliedHistoryIndex, 0);
@@ -795,12 +814,32 @@ public class BrushEngine : IDisposable
         return surfaceUnderRect;
     }
 
+    /// <summary>
+    /// Which sample textures this brush's graph asks for.
+    /// </summary>
+    /// <remarks>
+    /// Already kept from last time, but the kept copy was checked against a hash of the whole graph
+    /// to see whether it still held - and this runs once per dab, which on a fast stroke is once
+    /// per pixel travelled. Hashing a graph four hundred times to lay one stroke was the single
+    /// largest avoidable cost in it. The graph cannot change between the dabs of one batch: it is a
+    /// snapshot taken when the stroke started, and editing it mid-stroke would need a second
+    /// pointer. So the hash is checked once for the batch, and
+    /// <see cref="ExecuteWithInterpolation"/> clears that for the next one.
+    /// </remarks>
     private BrushGraphRequirements GetRequirements(IReadOnlyNodeGraph graph, BrushOutputNode node)
     {
+        if (batchRequirements is { } reused && batchRequirementsNode == node.Id)
+        {
+            return reused;
+        }
+
         if (graphRequirements.TryGetValue(node.Id, out var requirements))
         {
+            GraphHashChecks++;
             if (graph.GetCacheHash() == requirements.CacheHash)
             {
+                batchRequirements = requirements;
+                batchRequirementsNode = node.Id;
                 return requirements;
             }
         }
@@ -845,6 +884,8 @@ public class BrushEngine : IDisposable
             Uses(n => n.StartingFullTexture.Connections));
 
         graphRequirements[node.Id] = requirements;
+        batchRequirements = requirements;
+        batchRequirementsNode = node.Id;
         return requirements;
     }
 

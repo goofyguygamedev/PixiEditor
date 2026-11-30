@@ -1,5 +1,6 @@
 ﻿using PixiEditor.ChangeableDocument.Changeables.Animations;
 using PixiEditor.ChangeableDocument.Changeables.Graph.Interfaces;
+using PixiEditor.ChangeableDocument.Helpers;
 using PixiEditor.ChangeableDocument.Rendering;
 using Drawie.Backend.Core;
 using Drawie.Backend.Core.ColorsImpl;
@@ -191,7 +192,13 @@ public class ImageLayerNode : LayerNode, IReadOnlyImageNode
 
         if (!ctx.FullRerender)
         {
-            if (ctx is { IterativeRender: true, AffectedArea.Chunks: not null })
+            bool affectedChunksAreEnough = PartialLayerDraw.AffectedChunksAreEnough(
+                ctx.IterativeRender,
+                ctx.AffectedArea.Chunks is not null,
+                saveLayer,
+                Filters.Value?.ImageFilter is not null);
+
+            if (affectedChunksAreEnough)
             {
                 Paint emptyPaint = null;
                 if (paint.BlendMode == Drawie.Backend.Core.Surfaces.BlendMode.Src)

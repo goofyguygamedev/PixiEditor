@@ -96,6 +96,43 @@ public class ShadeAndLiquifyPipelineTests : PixiEditorTest
         Assert.Equal(Orange, PixelAt(tracker, layer, 4, 8));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ShadingAWandSelectionWithAHolePreservesTheExcludedPixels(bool contiguous)
+    {
+        var (tracker, layer) = CreateBlock();
+        using var disposable = tracker;
+
+        using VectorPath hole = new();
+        hole.AddRect(new RectD(6, 6, 4, 4));
+        Color mist = new(201, 19, 172, 27);
+        Run(tracker, new SetSelection_Action(hole),
+            new FloodFill_Action(layer, new VecI(7, 7), mist, false, 0f, FloodFillMode.Replace, false, true, 0),
+            new ChangeBoundary_Action(), new ClearSelection_Action(), new ChangeBoundary_Action(),
+            new MagicWand_Action([layer], new VecI(5, 5), SelectionMode.New, 0, 0, contiguous, string.Empty),
+            new EndMagicWand_Action(), new ChangeBoundary_Action());
+
+        var image = ((ImageLayerNode)tracker.Document.FindMemberOrThrow(layer)).GetLayerImageAtFrame(0)!;
+        VecI excluded = new(7, 7);
+        Color excludedBefore = image.GetCommittedPixel(excluded);
+        Assert.True(tracker.Document.Selection.SelectionPath.Contains(5.5f, 7.5f));
+        Assert.False(tracker.Document.Selection.SelectionPath.Contains(7.5f, 7.5f));
+
+        var shade = BlackMultiply(RightSide with { Spread = 360 });
+        Run(tracker, new ShadeRegion_Action(layer, new VecI(5, 5), shade, false, 0));
+        Assert.Equal(Colors.Black, image.GetMostUpToDatePixel(new VecI(5, 7)));
+        Assert.Equal(excludedBefore, image.GetMostUpToDatePixel(excluded));
+
+        Run(tracker, new EndShadeRegion_Action(), new ChangeBoundary_Action());
+        Assert.Equal(Colors.Black, image.GetCommittedPixel(new VecI(5, 7)));
+        Assert.Equal(excludedBefore, image.GetCommittedPixel(excluded));
+
+        Run(tracker, new Undo_Action(), new Redo_Action());
+        Assert.Equal(Colors.Black, image.GetCommittedPixel(new VecI(5, 7)));
+        Assert.Equal(excludedBefore, image.GetCommittedPixel(excluded));
+    }
+
     [Fact]
     public void ShadingWithoutASelectionUsesTheColourAreaUnderThePointer()
     {

@@ -173,6 +173,14 @@ public static class PixiEditorSettings
             SyncedSetting.NonOwned(PixiEditor, 0.25);
 
         /// <summary>
+        /// How many completed actions one captured frame stands for. One captures every action,
+        /// which is the original behaviour; higher values thin the recording out so the capture
+        /// is not paid on every stroke, fill and layer change.
+        /// </summary>
+        public static SyncedSetting<int> CaptureEveryNthAction { get; } =
+            SyncedSetting.NonOwned(PixiEditor, 1);
+
+        /// <summary>
         /// How often the recorder checks for a change it could not capture the moment an action
         /// finished. A safety net, not the capture rate.
         /// </summary>
@@ -189,6 +197,15 @@ public static class PixiEditorSettings
         /// </summary>
         public static SyncedSetting<double> LastFrameDurationSeconds { get; } =
             SyncedSetting.NonOwned(PixiEditor, 1d);
+
+        /// <summary>
+        /// How many pixels a second this machine got through the last time it rendered a replay,
+        /// which is what the export window's estimate is built on. Zero until one has been
+        /// rendered, and local rather than synced because it is a fact about the machine rather
+        /// than a preference.
+        /// </summary>
+        public static LocalSetting<double> RenderPixelsPerSecond { get; } =
+            LocalSetting.NonOwned<double>(PixiEditor);
 
         /// <summary>
         /// Ends the replay on the artwork by itself, even when the recording is of the whole

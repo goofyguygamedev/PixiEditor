@@ -67,8 +67,13 @@ internal abstract class StructureMemberViewModel<T> : NodeViewModel<T>, IStructu
         get => isVisible;
         set
         {
-            if (!Document.BlockingUpdateableChangeActive)
-                Internals.ActionAccumulator.AddFinishedActions(new StructureMemberIsVisible_Action(value, Id));
+            if (Document.BlockingUpdateableChangeActive)
+                return;
+
+            // The wand can still have a live change after the pointer is released. Finish it
+            // before queuing visibility, or the tracker silently drops the layer eye click.
+            Document.Operations.TryStopToolLinkedExecutor();
+            Internals.ActionAccumulator.AddFinishedActions(new StructureMemberIsVisible_Action(value, Id));
         }
     }
 

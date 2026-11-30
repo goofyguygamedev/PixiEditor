@@ -31,12 +31,18 @@ public class BrushBlendModeTests : FullPixiEditorTest
     }
 
     [AvaloniaFact]
-    public void OverwriteGoesOnTheStampsInstead()
+    public void OverwriteGoesOnBothBlendPoints()
     {
-        // Src at the image level means something else entirely to the engine - "this stroke is the
-        // whole layer" - so overwrite has to be done per dab. Replacing twice is still replacing.
+        // The stamps so dabs replace each other instead of building up, and the image too, since
+        // that is the only blend point that reaches the layer's own pixels. On the stamps alone the
+        // dab kept its alpha inside the stroke and the stroke was still composited over the layer,
+        // which is how a half-transparent colour over an opaque one came out opaque.
         Assert.Equal(DrawingApiBlendMode.Src, BrushBlendMode.Overwrite.ToStampBlendMode(BrushDefault));
-        Assert.Equal(BrushDefault, BrushBlendMode.Overwrite.ToImageBlendMode(BrushDefault));
+        Assert.Equal(DrawingApiBlendMode.Src, BrushBlendMode.Overwrite.ToImageBlendMode(BrushDefault));
+
+        // And Src at the image level is what the pixel perfect pen was already doing, which is why
+        // overwrite worked there and nowhere else.
+        Assert.Equal(DrawingApiBlendMode.Src, BrushBlendMode.Overwrite.ToPixelBlendMode());
     }
 
     [AvaloniaFact]

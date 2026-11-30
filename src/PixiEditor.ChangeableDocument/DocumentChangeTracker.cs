@@ -5,6 +5,7 @@ using PixiEditor.ChangeableDocument.Actions;
 using PixiEditor.ChangeableDocument.Actions.Undo;
 using PixiEditor.ChangeableDocument.Changeables.Interfaces;
 using PixiEditor.ChangeableDocument.Changes;
+using PixiEditor.ChangeableDocument.Helpers;
 
 namespace PixiEditor.ChangeableDocument;
 
@@ -161,33 +162,35 @@ public class DocumentChangeTracker : IDisposable
     /// What can be undone and redone, as readable names. One entry is one press of undo: automated
     /// changes fold into the user action next to them, exactly as undoing them does.
     /// </summary>
-    /// <returns>Undoable steps oldest first, then redoable steps nearest first.</returns>
-    public (List<string> Undo, List<string> Redo) GetHistoryLabels()
+    /// <param name="max">
+    /// How many steps each way are wanted. Describing the whole history cost more the longer the
+    /// session had run, and it was paid again after every stroke, for names the panel then threw
+    /// away. Only what is going to be shown is built.
+    /// </param>
+    /// <returns>
+    /// Undoable steps oldest first, whether older ones were left out, and redoable steps nearest
+    /// first.
+    /// </returns>
+    public (List<string> Undo, bool UndoTruncated, List<string> Redo) GetHistoryLabels(int max)
     {
-        return (Describe(undoStack.Reverse()), Describe(redoStack));
-
-        static List<string> Describe(IEnumerable<(ActionSource source, List<Change> changes)> packets) =>
-            packets.Where(packet => packet.source == ActionSource.User && packet.changes.Count > 0)
-                .Select(packet => DescribeChange(packet.changes[^1]))
-                .ToList();
-    }
-
-    /// <summary>A change's class name, split up: DrawRasterLine_UpdateableChange reads "Draw Raster Line".</summary>
-    private static string DescribeChange(Change change)
-    {
-        string name = change.GetType().Name.Split('_')[0];
-        System.Text.StringBuilder label = new(name.Length + 4);
-        foreach (char character in name)
+        // One more than asked for, to tell a history that just fits from one that is cut short.
+        List<string> undo = Describe(undoStack, max + 1);
+        bool truncated = undo.Count > max;
+        if (truncated)
         {
-            if (char.IsUpper(character) && label.Length > 0)
-            {
-                label.Append(' ');
-            }
-
-            label.Append(character);
+            // Newest first at this point, so the oldest is the one on the end.
+            undo.RemoveAt(undo.Count - 1);
         }
 
-        return label.ToString();
+        undo.Reverse();
+        return (undo, truncated, Describe(redoStack, max));
+
+        static List<string> Describe(
+            IEnumerable<(ActionSource source, List<Change> changes)> packets, int take) =>
+            packets.Where(packet => packet.source == ActionSource.User && packet.changes.Count > 0)
+                .Take(take)
+                .Select(packet => HistoryLabel.Describe(packet.changes[^1].GetType()))
+                .ToList();
     }
 
     private List<IChangeInfo> Undo()
@@ -208,6 +211,9 @@ public class DocumentChangeTracker : IDisposable
         do
         {
             changePacket = undoStack.Pop();
+            MergeProbe.Write("undo",
+                $"reverting packet source={changePacket.source} " +
+                $"[{string.Join(", ", changePacket.changes.Select(c => c.GetType().Name))}]");
             for (int i = changePacket.changes.Count - 1; i >= 0; i--)
             {
                 changePacket.changes[i].Revert(document).Switch(
@@ -496,6 +502,8 @@ public class DocumentChangeTracker : IDisposable
 
         return changeInfos;
     }
+
+    public bool HasPendingActions => queue.Count > 0;
 
     public void Enqueue(List<(ActionSource, IAction)> item)
     {

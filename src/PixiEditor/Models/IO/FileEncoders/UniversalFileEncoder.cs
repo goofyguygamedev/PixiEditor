@@ -1,5 +1,6 @@
 ﻿using Drawie.Backend.Core;
 using Drawie.Backend.Core.Surfaces;
+using Drawie.Backend.Core.Surfaces.ImageData;
 
 namespace PixiEditor.Models.IO.FileEncoders;
 
@@ -15,14 +16,24 @@ public class UniversalFileEncoder : IFileEncoder
         SupportsTransparency = FormatSupportsTransparency(format);
     }
 
+    // Both the snapshot and the buffer it encodes to are native objects. Written as one chain
+    // neither of them was ever released, so every image saved left two behind for the garbage
+    // collector, which frees them on the finalizer thread - the one place where releasing a Skia
+    // object has no guarantee that what it belongs to is still there.
     public async Task SaveAsync(Stream stream, Surface bitmap)
     {
-        await bitmap.DrawingSurface.Snapshot().Encode(Format).AsStream().CopyToAsync(stream);
+        using Image snapshot = bitmap.DrawingSurface.Snapshot();
+        using ImgData encoded = snapshot.Encode(Format);
+        await using Stream source = encoded.AsStream();
+        await source.CopyToAsync(stream);
     }
 
     public void Save(Stream stream, Surface bitmap)
     {
-        bitmap.DrawingSurface.Snapshot().Encode(Format).AsStream().CopyTo(stream);
+        using Image snapshot = bitmap.DrawingSurface.Snapshot();
+        using ImgData encoded = snapshot.Encode(Format);
+        using Stream source = encoded.AsStream();
+        source.CopyTo(stream);
     }
 
     private bool FormatSupportsTransparency(EncodedImageFormat format)

@@ -601,7 +601,9 @@ public abstract class Node : IReadOnlyNode, IDisposable
 
     public abstract Node CreateCopy();
 
-    public Node Clone(bool preserveGuids = false)
+    public Node Clone(bool preserveGuids = false) => Clone(preserveGuids, includePendingRasterChanges: true);
+
+    internal Node Clone(bool preserveGuids, bool includePendingRasterChanges)
     {
         var clone = CreateCopy();
 
@@ -638,7 +640,12 @@ public abstract class Node : IReadOnlyNode, IDisposable
             {
                 IsVisible = keyFrame.IsVisible,
                 Duration = keyFrame.Duration,
-                Data = keyFrame.Data is ICloneable cloneable ? cloneable.Clone() : keyFrame.Data
+                Data = keyFrame.Data switch
+                {
+                    ChunkyImage image when !includePendingRasterChanges => image.CloneFromCommitted(),
+                    ICloneable cloneable => cloneable.Clone(),
+                    _ => keyFrame.Data
+                }
             };
 
             clone.AddFrame(newGuid, newKeyFrame);

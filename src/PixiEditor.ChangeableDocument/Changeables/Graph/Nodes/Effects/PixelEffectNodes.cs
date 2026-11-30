@@ -334,6 +334,69 @@ public class ChromaticAberrationNode : PixelProcessNode
     public override Node CreateCopy() => new ChromaticAberrationNode();
 }
 
+[NodeInfo("AddNoise")]
+public class AddNoiseNode : PixelProcessNode
+{
+    public InputProperty<NoiseMode> Mode { get; }
+
+    public InputProperty<NoiseDistribution> Distribution { get; }
+
+    public InputProperty<double> Intensity { get; }
+
+    public InputProperty<double> Coverage { get; }
+
+    /// <summary>Named for what it does rather than Color, which would collide with the type.</summary>
+    public InputProperty<double> Chroma { get; }
+
+    public InputProperty<int> Seed { get; }
+
+    public InputProperty<Color> From { get; }
+
+    public InputProperty<Color> To { get; }
+
+    public InputProperty<bool> IncludeTransparent { get; }
+
+    public AddNoiseNode()
+    {
+        Mode = CreateInput("Mode", "NOISE_MODE_LABEL", NoiseMode.Grain);
+        Distribution = CreateInput("Distribution", "NOISE_DISTRIBUTION_LABEL", NoiseDistribution.Gaussian);
+        Intensity = CreateInput("Intensity", "NOISE_INTENSITY_LABEL", 0.25).WithRules(rules => rules.Min(0.0).Max(1.0));
+        Coverage = CreateInput("Coverage", "NOISE_COVERAGE_LABEL", 1.0).WithRules(rules => rules.Min(0.0).Max(1.0));
+        Chroma = CreateInput("Chroma", "NOISE_CHROMA_LABEL", 0.25).WithRules(rules => rules.Min(0.0).Max(1.0));
+        Seed = CreateInput("Seed", "NOISE_SEED_LABEL", 0);
+        From = CreateInput("From", "NOISE_FROM_LABEL", Colors.Black);
+        To = CreateInput("To", "NOISE_TO_LABEL", Colors.White);
+        IncludeTransparent = CreateInput("IncludeTransparent", "NOISE_INCLUDE_TRANSPARENT_LABEL", false);
+    }
+
+    protected override void AddSettingsTo(ref HashCode hash, RenderContext context)
+    {
+        hash.Add(Mode.Value);
+        hash.Add(Distribution.Value);
+        hash.Add(Intensity.Value);
+        hash.Add(Coverage.Value);
+        hash.Add(Chroma.Value);
+        hash.Add(Seed.Value);
+        hash.Add(From.Value);
+        hash.Add(To.Value);
+        hash.Add(IncludeTransparent.Value);
+    }
+
+    protected override byte[]? Process(byte[] rgba, VecI size, RenderContext context)
+    {
+        NoiseStyle style = new(Mode.Value, Distribution.Value, Intensity.Value, Coverage.Value,
+            Chroma.Value, Seed.Value, IncludeTransparent.Value);
+
+        // The grain is hashed from the document position, so a half resolution preview is told how
+        // many document pixels each of its own covers and draws the same grain rather than a finer
+        // one that would crawl as the canvas is zoomed.
+        return ImageNoise.Render(rgba, size.X, size.Y, style, From.Value, To.Value,
+            context.ChunkResolution.InvertedMultiplier());
+    }
+
+    public override Node CreateCopy() => new AddNoiseNode();
+}
+
 [NodeInfo("ReduceNoise")]
 public class ReduceNoiseNode : PixelProcessNode
 {

@@ -62,13 +62,10 @@ internal class RasterLineToolViewModel : ShapeTool, ILineToolHandler
     {
         ActionDisplay = defaultActionDisplay;
         Toolbar = ToolbarFactory.Create<RasterLineToolViewModel, ShapeToolbar>(this);
-        var strokeSetting = Toolbar.GetSetting(nameof(ShapeToolbar.ToolSize));
-        if (strokeSetting != null)
-        {
-            strokeSetting.Value = 1d;
-        }
 
-        LineToolbarHelper.ConfigureCurveSettings(Toolbar);
+        // Sets the stroke's minimum as well as its value: the shape toolbar this is built from
+        // allows a stroke of zero, which is a shape with no outline but a line with nothing at all.
+        LineToolbarHelper.ConfigureLineSettings(Toolbar);
     }
 
     public override void KeyChanged(bool ctrlIsDown, bool shiftIsDown, bool altIsDown, Key argsKey)
@@ -99,4 +96,5 @@ internal class RasterLineToolViewModel : ShapeTool, ILineToolHandler
         var document = ViewModelMain.Current?.DocumentManagerSubViewModel.ActiveDocument;
         document.Tools.UseRasterLineTool();
     }
+
 }

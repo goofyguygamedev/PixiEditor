@@ -242,6 +242,15 @@
                             </StackPanel>
 
                             <StackPanel Classes="leftOffset" Orientation="Horizontal"
+                                        IsVisible="{Binding SettingsSubViewModel.Timelapse.IsActionThrottleRelevant}">
+                                <Label ui:Translator.Key="TIMELAPSE_CAPTURE_EVERY" />
+                                <controls:NumberInput Min="1" Max="20" FontSize="12" HorizontalAlignment="Left"
+                                                      Value="{Binding SettingsSubViewModel.Timelapse.CaptureEveryNthAction, Mode=TwoWay}"
+                                                      Width="55" />
+                                <Label ui:Translator.Key="TIMELAPSE_ACTIONS_UNIT" />
+                            </StackPanel>
+
+                            <StackPanel Classes="leftOffset" Orientation="Horizontal"
                                         IsVisible="{Binding SettingsSubViewModel.Timelapse.IsDrawingIntervalRelevant}">
                                 <Label ui:Translator.Key="TIMELAPSE_DRAWING_INTERVAL" />
                                 <controls:NumberInput Min="0.05" FontSize="12" HorizontalAlignment="Left"

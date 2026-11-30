@@ -10,6 +10,7 @@ using PixiEditor.ChangeableDocument.Changeables.Animations;
 using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes.Shapes.Data;
 using PixiEditor.ChangeableDocument.ChangeInfos.Animation;
 using PixiEditor.ChangeableDocument.ChangeInfos.Vectors;
+using PixiEditor.ChangeableDocument.Helpers;
 
 namespace PixiEditor.ChangeableDocument.Changes.Drawing;
 
@@ -104,6 +105,17 @@ internal class CombineStructureMembersOnto_Change : Change
         List<IChangeInfo> changes = new();
         var targetLayer = target.FindMemberOrThrow<StructureNode>(targetLayerGuid);
 
+        MergeProbe.Mark($"Combine.Apply firstApply={firstApply} target={MergeProbe.Short(targetLayerGuid)}");
+        MergeProbe.Write("combine",
+            $"asked to merge [{string.Join(", ", membersToMerge.Select(MergeProbe.Short))}], " +
+            $"resolved to [{string.Join(", ", layersToCombine.Select(MergeProbe.Short))}]");
+        foreach (Guid guid in layersToCombine)
+        {
+            var source = target.FindMember(guid);
+            MergeProbe.Write("combine", $"  source {MergeProbe.Short(guid)} '{source?.MemberName}' " +
+                                        $"{MergeProbe.Fingerprint((source as ImageLayerNode)?.GetLayerImageAtFrame(0))}");
+        }
+
         int maxFrame = GetMaxFrame(target, targetLayer);
 
         for (int frame = 0; frame < maxFrame || frame == 0; frame++)
@@ -119,6 +131,15 @@ internal class CombineStructureMembersOnto_Change : Change
     public override OneOf<None, IChangeInfo, List<IChangeInfo>> Revert(Document target)
     {
         var toDrawOn = target.FindMemberOrThrow<LayerNode>(targetLayerGuid);
+
+        MergeProbe.Write("combine", $"Revert target={MergeProbe.Short(targetLayerGuid)} " +
+                                    $"{MergeProbe.Fingerprint((toDrawOn as ImageLayerNode)?.GetLayerImageAtFrame(0))}");
+        foreach (Guid guid in layersToCombine)
+        {
+            var restored = target.FindMember(guid);
+            MergeProbe.Write("combine", $"  at revert, source {MergeProbe.Short(guid)} '{restored?.MemberName}' " +
+                                        $"{MergeProbe.Fingerprint((restored as ImageLayerNode)?.GetLayerImageAtFrame(0))}");
+        }
 
         List<IChangeInfo> changes = new();
 
@@ -287,14 +308,19 @@ internal class CombineStructureMembersOnto_Change : Change
         AffectedArea affArea = new();
         DrawingBackendApi.Current.RenderingDispatcher.Invoke(() =>
         {
+            // With the members' own adjustments applied: a merge replaces the layers with pixels,
+            // so anything their filter nodes were doing has to be in those pixels or it is lost.
             renderer.RenderLayers(tempTexture.DrawingSurface, layersToCombine, frame, ChunkResolution.Full,
-                target.Size);
+                target.Size, includeFilters: true);
 
             toDrawOnImage.EnqueueDrawTexture(VecI.Zero, tempTexture);
 
             affArea = toDrawOnImage.FindAffectedArea();
             originalChunks.Add(frame, new CommittedChunkStorage(toDrawOnImage, affArea.Chunks));
+            MergeProbe.Write("combine", $"  frame {frame} target before commit " +
+                                        $"{MergeProbe.Fingerprint(toDrawOnImage)}, {affArea.Chunks.Count} chunk(s) snapshotted");
             toDrawOnImage.CommitChanges();
+            MergeProbe.Write("combine", $"  frame {frame} target after commit {MergeProbe.Fingerprint(toDrawOnImage)}");
 
             tempTexture.Dispose();
         });

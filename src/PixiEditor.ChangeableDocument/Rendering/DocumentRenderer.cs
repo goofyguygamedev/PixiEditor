@@ -12,6 +12,7 @@ using Drawie.Backend.Core.Surfaces.PaintImpl;
 using Drawie.Backend.Core.Text;
 using Drawie.Numerics;
 using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes.Workspace;
+using PixiEditor.ChangeableDocument.Helpers;
 
 namespace PixiEditor.ChangeableDocument.Rendering;
 
@@ -45,8 +46,14 @@ public class DocumentRenderer : IDisposable
         }
     }
 
+    /// <param name="includeFilters">
+    /// Whether each member's own adjustments are applied. A merge needs them: the merged pixels
+    /// have to look like what was on the canvas, and the filter nodes themselves do not survive
+    /// the merge. Sampling callers - a flood fill's reference image, copying layers out - ask for
+    /// the raw members instead, which is why this is off by default.
+    /// </param>
     public void RenderLayers(DrawingSurface toRenderOn, HashSet<Guid> layersToCombine, int frame,
-        ChunkResolution resolution, VecI renderSize)
+        ChunkResolution resolution, VecI renderSize, bool includeFilters = false)
     {
         IsBusy = true;
 
@@ -66,7 +73,8 @@ public class DocumentRenderer : IDisposable
         RenderContext context = new(renderTexture.DrawingSurface.Canvas, frame, resolution, Document.Size, Document.Size,
             Document.ProcessingColorSpace, SamplingOptions.Default, Document.NodeGraph);
         context.FullRerender = true;
-        IReadOnlyNodeGraph membersOnlyGraph = ConstructMembersOnlyGraph(layersToCombine, Document.NodeGraph);
+        IReadOnlyNodeGraph membersOnlyGraph =
+            ConstructMembersOnlyGraph(layersToCombine, Document.NodeGraph, includeFilters);
         try
         {
             membersOnlyGraph.Execute(context);
@@ -133,7 +141,8 @@ public class DocumentRenderer : IDisposable
 
     public static IReadOnlyNodeGraph ConstructMembersOnlyGraph(
         HashSet<Guid>? membersToCombine,
-        IReadOnlyNodeGraph fullGraph)
+        IReadOnlyNodeGraph fullGraph,
+        bool includeFilters = false)
     {
         NodeGraph membersOnlyGraph = new();
 
@@ -145,7 +154,8 @@ public class DocumentRenderer : IDisposable
 
         fullGraph.OutputNode.TraverseBackwards((node, input) =>
         {
-            return CloneElement(membersToCombine, fullGraph, node, membersOnlyGraph, input, nodeMapping);
+            return CloneElement(membersToCombine, fullGraph, node, membersOnlyGraph, input, nodeMapping,
+                includeFilters);
         });
 
         return membersOnlyGraph;
@@ -153,6 +163,7 @@ public class DocumentRenderer : IDisposable
 
     private static bool CloneElement(HashSet<Guid>? membersToCombine, IReadOnlyNodeGraph fullGraph, IReadOnlyNode node,
         NodeGraph membersOnlyGraph, IInputProperty input, Dictionary<Guid, Guid> nodeMapping,
+        bool includeFilters,
         IInputProperty? fallback = null)
     {
         if (node is StructureNode structureNode && membersToCombine != null &&
@@ -170,6 +181,11 @@ public class DocumentRenderer : IDisposable
 
             clone.Output.ConnectTo(targetInput);
             nodeMapping[layer.Id] = clone.Id;
+
+            if (includeFilters)
+            {
+                LayerFilterChain.CopyOnto(layer, clone, membersOnlyGraph.AddNode);
+            }
         }
         else if (node is FolderNode folder)
         {
@@ -181,10 +197,15 @@ public class DocumentRenderer : IDisposable
             clone.Output.ConnectTo(targetInput);
             nodeMapping[folder.Id] = clone.Id;
 
+            if (includeFilters)
+            {
+                LayerFilterChain.CopyOnto(folder, clone, membersOnlyGraph.AddNode);
+            }
+
             folder.Content.Connection?.Node.TraverseBackwards((childNode, childInput) =>
             {
                 return CloneElement(membersToCombine, fullGraph, childNode, membersOnlyGraph, childInput,
-                    nodeMapping, clone.Content);
+                    nodeMapping, includeFilters, clone.Content);
             });
         }
 

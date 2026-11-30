@@ -53,7 +53,7 @@ using Colors = Drawie.Backend.Core.ColorsImpl.Colors;
 namespace PixiEditor.ViewModels.Document;
 
 #nullable enable
-internal partial class DocumentViewModel : PixiObservableObject, IDocument
+internal partial class DocumentViewModel : PixiObservableObject, IDocument, IOverlaySuppressible
 {
     public event EventHandler<LayersChangedEventArgs>? LayersChanged;
     public event EventHandler<MaskChangedEventArgs>? MaskChanged;
@@ -1440,10 +1440,12 @@ internal partial class DocumentViewModel : PixiObservableObject, IDocument
     /// </summary>
     /// <param name="includeFoldersWithMask">Should folders with mask be included</param>
     /// <returns>A list of GUIDs of selected layers</returns>
-    public HashSet<Guid> ExtractSelectedLayers(bool includeFoldersWithMask = false)
+    public HashSet<Guid> ExtractSelectedLayers(bool includeFoldersWithMask = false, bool primaryOnly = false)
     {
         var result = new HashSet<Guid>();
-        List<Guid> selectedMembers = GetSelectedMembers();
+        List<Guid> selectedMembers = primaryOnly
+            ? SelectedStructureMember is { } primary ? [primary.Id] : []
+            : GetSelectedMembers();
         var allLayers = StructureHelper.GetAllMembers();
         foreach (var member in allLayers)
         {
@@ -1474,33 +1476,71 @@ internal partial class DocumentViewModel : PixiObservableObject, IDocument
         RefreshHistory();
     }
 
+    private bool canShowAllLayers;
+
+    /// <summary>
+    /// Whether enough members are hidden to be worth offering to show them all. Held rather
+    /// than computed on demand so the panel can bind straight to it, and only raised when the
+    /// answer actually changes - soloing writes a visibility per member, and a notification
+    /// apiece would re-evaluate every command's CanExecute that many times.
+    /// </summary>
+    public bool CanShowAllLayers
+    {
+        get => canShowAllLayers;
+        private set => SetProperty(ref canShowAllLayers, value);
+    }
+
+    /// <summary>Recounts hidden members. Called whenever one member's visibility lands.</summary>
+    public void RecountHiddenMembers()
+    {
+        int hidden = 0;
+        foreach (IStructureMemberHandler member in StructureHelper.GetAllMembers())
+        {
+            if (!member.IsVisibleBindable)
+            {
+                hidden++;
+            }
+        }
+
+        CanShowAllLayers = HiddenLayers.ShouldOfferShowAll(hidden);
+    }
+
     /// <summary>The steps shown in the History panel, oldest first.</summary>
     public ObservableCollection<HistoryEntryViewModel> History { get; } = new();
 
     /// <summary>The panel is for finding your way back, so the very oldest of a long session can go.</summary>
     private const int MaxHistoryEntries = 150;
 
+    /// <remarks>
+    /// This runs after every stroke, fill and nudge. It used to empty the collection and build it
+    /// again, which made the panel throw away and recreate a button per step each time, and it
+    /// named every step the session had ever taken to show the last hundred and fifty of them.
+    /// Both costs grew as the session went on, and they were paid mid-drawing. The rows are kept
+    /// and pointed at their new step instead, so an ordinary stroke adds one and changes which one
+    /// is in bold.
+    /// </remarks>
     private void RefreshHistory()
     {
-        (List<string> undo, List<string> redo) = Internals.Tracker.GetHistoryLabels();
+        (List<string> undo, bool truncated, List<string> redo) =
+            Internals.Tracker.GetHistoryLabels(MaxHistoryEntries);
 
-        History.Clear();
+        List<HistoryRow> rows = HistoryRows.Build(undo, truncated, redo);
 
-        if (undo.Count <= MaxHistoryEntries)
+        for (int i = 0; i < rows.Count; i++)
         {
-            History.Add(new HistoryEntryViewModel("Start", undo.Count == 0, false, () => JumpInHistory(-undo.Count)));
+            if (i < History.Count)
+            {
+                History[i].Update(rows[i]);
+            }
+            else
+            {
+                History.Add(new HistoryEntryViewModel(rows[i], JumpInHistory));
+            }
         }
 
-        for (int i = Math.Max(0, undo.Count - MaxHistoryEntries); i < undo.Count; i++)
+        for (int i = History.Count - 1; i >= rows.Count; i--)
         {
-            int stepsBack = undo.Count - 1 - i;
-            History.Add(new HistoryEntryViewModel(undo[i], stepsBack == 0, false, () => JumpInHistory(-stepsBack)));
-        }
-
-        for (int i = 0; i < redo.Count; i++)
-        {
-            int stepsForward = i + 1;
-            History.Add(new HistoryEntryViewModel(redo[i], false, true, () => JumpInHistory(stepsForward)));
+            History.RemoveAt(i);
         }
     }
 

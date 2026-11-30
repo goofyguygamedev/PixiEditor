@@ -66,7 +66,7 @@ internal class ShadeToolExecutor : UpdateableChangeExecutor, IMidChangeUndoableE
     /// the artist happened to do something else. Reporting false hands the keypress to the
     /// editor's own undo, which stops this executor and undoes the change the way it always did.
     /// </remarks>
-    public bool CanUndo => history.CanStepBack;
+    public bool CanUndo => !aiming && history.CanStepBack;
     public bool CanRedo => false;
 
     public override ExecutionState Start()
@@ -119,6 +119,21 @@ internal class ShadeToolExecutor : UpdateableChangeExecutor, IMidChangeUndoableE
     public override void OnLeftMouseButtonUp(VecD pos)
     {
         aiming = false;
+        if (lastSent is { } parameters)
+        {
+            history.RecordIfChanged(parameters);
+        }
+    }
+
+    public override void OnMembersSelected(List<Guid> memberGuids)
+    {
+        // A live adjustment belongs to the layer it started on. Leaving it open after selecting
+        // another layer made toolbar changes silently keep editing the old one.
+        if (document!.SelectedStructureMember?.Id != memberGuid)
+        {
+            ForceStop();
+            onEnded!(this);
+        }
     }
 
     public override void OnSettingsChanged(string name, object value)
@@ -186,7 +201,12 @@ internal class ShadeToolExecutor : UpdateableChangeExecutor, IMidChangeUndoableE
             return;
 
         lastSent = parameters;
-        history.RecordIfChanged(parameters);
+        // Pointer moves only preview the gesture. The release records its final angle once;
+        // otherwise undo has to walk through every angle crossed by a single drag.
+        if (!aiming)
+        {
+            history.RecordIfChanged(parameters);
+        }
         internals!.ActionAccumulator.AddActions(new ShadeRegion_Action(memberGuid, clickPosition, parameters, false, frame));
     }
 }

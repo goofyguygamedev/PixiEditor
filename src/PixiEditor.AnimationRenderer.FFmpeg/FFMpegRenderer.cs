@@ -31,10 +31,10 @@ public class FFMpegRenderer : IAnimationRenderer
 
         string paletteTempPath = Path.Combine(tempPath, "palette.png");
 
+        List<ImgFrame> frames = new();
+
         try
         {
-            List<ImgFrame> frames = new();
-
             foreach (var frame in rawFrames)
             {
                 frames.Add(new ImgFrame(frame));
@@ -60,12 +60,19 @@ public class FFMpegRenderer : IAnimationRenderer
             var result = await outputArgs.CancellableThrough(cancellationToken)
                 .NotifyOnProgress(progressCallback, totalTimeSpan).ProcessAsynchronously();
 
-            DisposeStream(frames);
-
             return result;
         }
         finally
         {
+            // On every path, not only the one where ffmpeg was happy. Each frame carries a full
+            // uncompressed copy of its image, and a render that threw - a missing ffmpeg, a
+            // cancelled export, a non-zero exit - used to leave every one of them to the garbage
+            // collector. They are then freed on the finalizer thread whenever it next runs, long
+            // after this, where there is no saying what Skia state is still alive: the process went
+            // down with an access violation inside an unref, nowhere near the export that caused
+            // it.
+            DisposeStream(frames);
+
             if (RequiresPaletteGeneration() && File.Exists(paletteTempPath))
             {
                 File.Delete(paletteTempPath);
@@ -84,10 +91,10 @@ public class FFMpegRenderer : IAnimationRenderer
 
         string paletteTempPath = Path.Combine(tempPath, "palette.png");
 
+        List<ImgFrame> frames = new();
+
         try
         {
-            List<ImgFrame> frames = new();
-
             foreach (var frame in rawFrames)
             {
                 frames.Add(new ImgFrame(frame));
@@ -113,12 +120,13 @@ public class FFMpegRenderer : IAnimationRenderer
             var result = outputArgs.CancellableThrough(cancellationToken)
                 .NotifyOnProgress(progressCallback, totalTimeSpan).ProcessSynchronously();
 
-            DisposeStream(frames);
-
             return result;
         }
         finally
         {
+            // See RenderAsync: the frames go back on every path, not just the happy one.
+            DisposeStream(frames);
+
             if (RequiresPaletteGeneration() && File.Exists(paletteTempPath))
             {
                 File.Delete(paletteTempPath);

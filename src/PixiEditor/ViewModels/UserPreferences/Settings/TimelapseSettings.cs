@@ -25,6 +25,7 @@ internal class TimelapseSettings : SettingsGroup
         {
             RaiseAndUpdatePreference(PixiEditorSettings.Timelapse.CaptureTrigger, value);
             OnPropertyChanged(nameof(IsDrawingIntervalRelevant));
+            OnPropertyChanged(nameof(IsActionThrottleRelevant));
         }
     }
 
@@ -42,6 +43,27 @@ internal class TimelapseSettings : SettingsGroup
         set => RaiseAndUpdatePreference(
             PixiEditorSettings.Timelapse.DrawingIntervalSeconds,
             Math.Clamp(value, TimelapseOptionsRange.MinDrawingInterval, TimelapseOptionsRange.MaxDrawingInterval));
+    }
+
+    /// <summary>
+    /// Whether the every-nth-action box applies. It only governs frames taken when an action
+    /// finishes, so under <see cref="TimelapseCaptureTrigger.WhileDrawing"/> it would be a field
+    /// that quietly does nothing.
+    /// </summary>
+    public bool IsActionThrottleRelevant =>
+        CaptureTrigger == TimelapseCaptureTrigger.OnActionComplete;
+
+    /// <summary>
+    /// Completed actions per captured frame. Held as a double because the number box is one,
+    /// and rounded on the way into the preference.
+    /// </summary>
+    public double CaptureEveryNthAction
+    {
+        get => PixiEditorSettings.Timelapse.CaptureEveryNthAction.Value;
+        set => RaiseAndUpdatePreference(
+            PixiEditorSettings.Timelapse.CaptureEveryNthAction,
+            (int)Math.Clamp(Math.Round(value), TimelapseOptionsRange.MinEveryNth,
+                TimelapseOptionsRange.MaxEveryNth));
     }
 
     public TimelapseCaptureSource CaptureSource
@@ -87,4 +109,7 @@ internal static class TimelapseOptionsRange
 {
     public const double MinDrawingInterval = 0.05;
     public const double MaxDrawingInterval = 10;
+
+    public const int MinEveryNth = 1;
+    public const int MaxEveryNth = 20;
 }

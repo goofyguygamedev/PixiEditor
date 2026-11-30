@@ -33,5 +33,8 @@ internal class VignetteNodeViewModel : NodeViewModel<VignetteNode>;
 [NodeViewModel("CHROMATIC_ABERRATION_NODE", "EFFECTS", PixiPerfectIcons.Droplet)]
 internal class ChromaticAberrationNodeViewModel : NodeViewModel<ChromaticAberrationNode>;
 
+[NodeViewModel("ADD_NOISE_NODE", "EFFECTS", PixiPerfectIcons.Noise)]
+internal class AddNoiseNodeViewModel : NodeViewModel<AddNoiseNode>;
+
 [NodeViewModel("REDUCE_NOISE_NODE", "EFFECTS", PixiPerfectIcons.Blur)]
 internal class ReduceNoiseNodeViewModel : NodeViewModel<ReduceNoiseNode>;

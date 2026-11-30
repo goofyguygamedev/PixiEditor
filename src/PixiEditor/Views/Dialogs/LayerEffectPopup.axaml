@@ -1,0 +1,183 @@
+﻿<dialogs:PixiEditorPopup x:Class="PixiEditor.Views.Dialogs.LayerEffectPopup"
+                         x:ClassModifier="internal"
+                         xmlns="https://github.com/avaloniaui"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                         xmlns:ui="clr-namespace:PixiEditor.UI.Common.Localization;assembly=PixiEditor.UI.Common"
+                         xmlns:dialogs="clr-namespace:PixiEditor.Views.Dialogs"
+                         xmlns:colorPicker="clr-namespace:ColorPicker;assembly=ColorPicker.AvaloniaUI"
+                         mc:Ignorable="d"
+                         x:CompileBindings="False"
+                         d:Title="Layer effect" Height="430" Width="440" MinHeight="430" MinWidth="440"
+                         CanResize="False"
+                         CanMinimize="False"
+                         x:Name="popup"
+                         ui:Translator.Key="LAYER_EFFECT_TITLE">
+
+    <DockPanel Margin="20,10,20,15">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <ComboBox HorizontalAlignment="Stretch"
+                      ItemsSource="{Binding ElementName=popup, Path=EffectNames}"
+                      SelectedIndex="{Binding ElementName=popup, Path=SelectedEffect, Mode=TwoWay}" />
+            <TextBlock Foreground="{DynamicResource ThemeForegroundBrush}"
+                       FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"
+                       ui:Translator.Key="{Binding ElementName=popup, Path=ScopeKey}" />
+        </StackPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Width="80" Margin="0,0,10,0" Click="ResetButton_Click" ui:Translator.Key="RESET" />
+            <Button Width="80" Margin="0,0,10,0" Click="CancelButton_Click" ui:Translator.Key="CANCEL" />
+            <Button Width="80" IsDefault="True" Click="OkButton_Click" ui:Translator.Key="APPLY" />
+        </StackPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="110,*,46" IsVisible="{Binding ElementName=popup, Path=HasAmount}">
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               ui:Translator.Key="{Binding ElementName=popup, Path=AmountLabel}" />
+                    <Slider Grid.Column="1" VerticalAlignment="Center"
+                            Minimum="{Binding ElementName=popup, Path=AmountMin}"
+                            Maximum="{Binding ElementName=popup, Path=AmountMax}"
+                            Value="{Binding ElementName=popup, Path=Amount, Mode=TwoWay}" />
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               Text="{Binding ElementName=popup, Path=Amount, StringFormat=N2}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="110,*,46" IsVisible="{Binding ElementName=popup, Path=HasSize}">
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               ui:Translator.Key="{Binding ElementName=popup, Path=SizeLabel}" />
+                    <Slider Grid.Column="1" VerticalAlignment="Center"
+                            Minimum="{Binding ElementName=popup, Path=SizeMin}"
+                            Maximum="{Binding ElementName=popup, Path=SizeMax}"
+                            Value="{Binding ElementName=popup, Path=Size, Mode=TwoWay}" />
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               Text="{Binding ElementName=popup, Path=Size, StringFormat=N2}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="110,*,46" IsVisible="{Binding ElementName=popup, Path=HasExtra}">
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               ui:Translator.Key="{Binding ElementName=popup, Path=ExtraLabel}" />
+                    <Slider Grid.Column="1" VerticalAlignment="Center"
+                            Minimum="{Binding ElementName=popup, Path=ExtraMin}"
+                            Maximum="{Binding ElementName=popup, Path=ExtraMax}"
+                            Value="{Binding ElementName=popup, Path=Extra, Mode=TwoWay}" />
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               Text="{Binding ElementName=popup, Path=Extra, StringFormat=N2}" />
+                </Grid>
+
+                <StackPanel x:Name="NoiseOptions" Spacing="6"
+                            IsVisible="{Binding ElementName=popup, Path=HasNoiseOptions}">
+                    <Grid ColumnDefinitions="110,*">
+                        <TextBlock VerticalAlignment="Center"
+                                   Foreground="{DynamicResource ThemeForegroundBrush}"
+                                   ui:Translator.Key="NOISE_TONE_LABEL" />
+                        <ComboBox x:Name="NoiseToneSelector" Grid.Column="1" HorizontalAlignment="Stretch"
+                                  ItemsSource="{Binding ElementName=popup, Path=NoiseToneNames}"
+                                  SelectedIndex="{Binding ElementName=popup, Path=NoiseToneIndex, Mode=TwoWay}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="110,*,46">
+                        <TextBlock VerticalAlignment="Center"
+                                   Foreground="{DynamicResource ThemeForegroundBrush}"
+                                   ui:Translator.Key="SATURATION" />
+                        <Slider x:Name="NoiseSaturationSlider" Grid.Column="1" VerticalAlignment="Center"
+                                Minimum="-100" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                Value="{Binding ElementName=popup, Path=NoiseSaturationPercent, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                                   Foreground="{DynamicResource ThemeForegroundBrush}"
+                                   Text="{Binding ElementName=popup, Path=NoiseSaturationPercent, StringFormat='{}{0:N0}%'}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="110,*,46">
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource ThemeForegroundBrush}"
+                                   ui:Translator.Key="NOISE_HORIZONTAL_LENGTH_LABEL" />
+                        <Slider x:Name="HorizontalNoiseLengthSlider" Grid.Column="1" VerticalAlignment="Center"
+                                Minimum="1" Maximum="64" TickFrequency="1" IsSnapToTickEnabled="True"
+                                Value="{Binding ElementName=popup, Path=HorizontalNoiseLength, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                                   Foreground="{DynamicResource ThemeForegroundBrush}"
+                                   Text="{Binding ElementName=popup, Path=HorizontalNoiseLength, StringFormat='{}{0:N0} px'}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="110,*,46">
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource ThemeForegroundBrush}"
+                                   ui:Translator.Key="NOISE_VERTICAL_LENGTH_LABEL" />
+                        <Slider x:Name="VerticalNoiseLengthSlider" Grid.Column="1" VerticalAlignment="Center"
+                                Minimum="1" Maximum="64" TickFrequency="1" IsSnapToTickEnabled="True"
+                                Value="{Binding ElementName=popup, Path=VerticalNoiseLength, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                                   Foreground="{DynamicResource ThemeForegroundBrush}"
+                                   Text="{Binding ElementName=popup, Path=VerticalNoiseLength, StringFormat='{}{0:N0} px'}" />
+                    </Grid>
+                </StackPanel>
+
+                <Grid ColumnDefinitions="110,*,46" IsVisible="{Binding ElementName=popup, Path=HasSteps}">
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               ui:Translator.Key="{Binding ElementName=popup, Path=StepsLabel}" />
+                    <Slider Grid.Column="1" VerticalAlignment="Center" TickFrequency="1" IsSnapToTickEnabled="True"
+                            Minimum="{Binding ElementName=popup, Path=StepsMin}"
+                            Maximum="{Binding ElementName=popup, Path=StepsMax}"
+                            Value="{Binding ElementName=popup, Path=Steps, Mode=TwoWay}" />
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               Text="{Binding ElementName=popup, Path=Steps, StringFormat=N0}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="110,*" IsVisible="{Binding ElementName=popup, Path=HasChoice}">
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               ui:Translator.Key="{Binding ElementName=popup, Path=ChoiceLabel}" />
+                    <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding ElementName=popup, Path=ChoiceNames}"
+                              SelectedIndex="{Binding ElementName=popup, Path=Choice, Mode=TwoWay}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="110,*,46,30" IsVisible="{Binding ElementName=popup, Path=HasSeed}">
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               ui:Translator.Key="NOISE_SEED_LABEL" />
+                    <Slider Grid.Column="1" VerticalAlignment="Center" Minimum="0" Maximum="999"
+                            TickFrequency="1" IsSnapToTickEnabled="True"
+                            Value="{Binding ElementName=popup, Path=Seed, Mode=TwoWay}" />
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               Text="{Binding ElementName=popup, Path=Seed, StringFormat=N0}" />
+                    <Button Grid.Column="3" Classes="pixi-icon" Cursor="Hand"
+                            Width="24" Height="24" Margin="6,0,0,0" FontSize="12"
+                            Content="{DynamicResource icon-reset}"
+                            Click="RerollButton_Click"
+                            ui:Translator.TooltipKey="LAYER_EFFECT_REROLL" />
+                </Grid>
+
+                <CheckBox IsVisible="{Binding ElementName=popup, Path=HasFlag}"
+                          IsChecked="{Binding ElementName=popup, Path=Flag, Mode=TwoWay}"
+                          ui:Translator.Key="{Binding ElementName=popup, Path=FlagLabel}" />
+
+                <Grid ColumnDefinitions="110,*" IsVisible="{Binding ElementName=popup, Path=HasPrimary}">
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               ui:Translator.Key="{Binding ElementName=popup, Path=PrimaryLabel}" />
+                    <colorPicker:PortableColorPicker Grid.Column="1" HorizontalAlignment="Left"
+                                                     EnableGradientsTab="false" Width="40" Height="20"
+                                                     SelectedColor="{Binding ElementName=popup, Path=Primary, Mode=TwoWay}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="110,*" IsVisible="{Binding ElementName=popup, Path=HasSecondary}">
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               ui:Translator.Key="{Binding ElementName=popup, Path=SecondaryLabel}" />
+                    <colorPicker:PortableColorPicker Grid.Column="1" HorizontalAlignment="Left"
+                                                     EnableGradientsTab="false" Width="40" Height="20"
+                                                     SelectedColor="{Binding ElementName=popup, Path=Secondary, Mode=TwoWay}" />
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</dialogs:PixiEditorPopup>

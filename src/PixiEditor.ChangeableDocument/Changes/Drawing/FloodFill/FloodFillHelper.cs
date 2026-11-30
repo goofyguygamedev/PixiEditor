@@ -51,7 +51,8 @@ public static class FloodFillHelper
         VecI startingPos,
         Color drawingColor,
         float tolerance,
-        int frame, bool lockTransparency, FloodFillMode fillMode, bool contiguous, string renderOutput)
+        int frame, bool lockTransparency, FloodFillMode fillMode, bool contiguous, string renderOutput,
+        IReadOnlyChunkyImage? destinationImage = null, bool sampleDestination = false)
     {
         if (selection is not null && !selection.Contains(startingPos.X + 0.5f, startingPos.Y + 0.5f))
             return new();
@@ -65,9 +66,16 @@ public static class FloodFillHelper
 
         using var ctx = DrawingBackendApi.Current.RenderingDispatcher.EnsureContext();
 
-        FloodFillChunkCache cache = CreateCache(membersToFloodFill, document, frame, renderOutput);
-
-        List<Chunk> usedChunks = new();
+        // Single-target fill samples the image it writes to. The layer's colour image or folder
+        // composite is the wrong reference when that image is an embedded mask.
+        bool sampleTarget = sampleDestination && destinationImage is not null;
+        using FloodFillChunkCache cache = sampleTarget
+            ? new FloodFillChunkCache(destinationImage!)
+            : CreateCache(membersToFloodFill, document, frame, renderOutput);
+        using FloodFillChunkCache? destinationCache =
+            !sampleTarget && destinationImage is not null && fillMode == FloodFillMode.Replace
+                ? new FloodFillChunkCache(destinationImage)
+                : null;
         VecI initChunkPos = OperationHelper.GetChunkPos(startingPos, chunkSize);
         VecI imageSizeInChunks = (VecI)(document.Size / (double)chunkSize).Ceiling();
         VecI initPosOnChunk = startingPos - initChunkPos * chunkSize;
@@ -77,9 +85,6 @@ public static class FloodFillHelper
             static (EmptyChunk _) => Colors.Transparent
         );
 
-        if(chunkAtPos.IsT0)
-            usedChunks.Add(chunkAtPos.AsT0);
-
         var fixedColor = drawingColor;
 
         var uLongColor = fixedColor.ToULong();
@@ -88,13 +93,11 @@ public static class FloodFillHelper
         if ((colorSpaceCorrectedColor.A == 0 && fillMode == FloodFillMode.Overlay) ||
             (colorToReplace == colorSpaceCorrectedColor && fillMode == FloodFillMode.Replace))
         {
-            cache.Dispose();
             return new();
         }
 
         if (colorToReplace.A == 0 && lockTransparency)
         {
-            cache.Dispose();
             return new();
         }
 
@@ -139,12 +142,12 @@ public static class FloodFillHelper
             if (!drawingChunks.ContainsKey(chunkPos))
             {
                 var chunk = Chunk.Create(ColorSpace.CreateSrgb());
-                usedChunks.Add(chunk);
 
                 if (fillMode == FloodFillMode.Replace)
                 {
-                    // For replace mode, copy original image data to avoid erasing unfilled pixels
-                    var originalChunk = cache.GetChunk(chunkPos);
+                    // Preserve the destination's unfilled pixels. The reference can contain every
+                    // layer; copying it here permanently baked unrelated artwork into this layer.
+                    var originalChunk = (destinationCache ?? cache).GetChunk(chunkPos);
                     originalChunk.Switch(
                         (Chunk origChunk) =>
                             chunk.Surface.DrawingSurface.Canvas.DrawSurface(origChunk.Surface.DrawingSurface, 0, 0),
@@ -210,7 +213,6 @@ public static class FloodFillHelper
 
             // use regular flood fill for chunks that have something in them
             var reallyReferenceChunk = referenceChunk.AsT0;
-            usedChunks.Add(reallyReferenceChunk);
             var maybeArray = FloodFillChunk(
                 reallyReferenceChunk,
                 drawingChunk,
@@ -240,18 +242,6 @@ public static class FloodFillHelper
                         positionsToFloodFill.Push((new(chunkPos.X + 1, chunkPos.Y), new(0, i)));
                 }
             }
-        }
-
-        foreach (var usedChunk in usedChunks)
-        {
-            if(!drawingChunks.ContainsValue(usedChunk))
-                usedChunk.Dispose();
-        }
-
-        foreach (var cacheAcquiredChunk in cache.AcquiredChunks)
-        {
-            if (!drawingChunks.ContainsKey(cacheAcquiredChunk.Key))
-                cacheAcquiredChunk.Value.AsT0?.Dispose();
         }
 
         return drawingChunks;

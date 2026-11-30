@@ -80,6 +80,14 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
     private static Paint AddingPaint { get; } = new Paint() { BlendMode = BlendMode.Plus };
     private readonly Paint blendModePaint = new Paint() { BlendMode = BlendMode.Src };
 
+    /// <summary>The two halves of the mix <see cref="DrawCommittedThenLatest"/> makes.</summary>
+    private readonly Paint fadedCommittedPaint = new Paint() { BlendMode = BlendMode.Src };
+
+    private readonly Paint addedLatestPaint = new Paint() { BlendMode = BlendMode.Plus };
+
+    /// <summary>Multiplies a chunk's alpha, for a stroke over nothing.</summary>
+    private readonly Paint fadeToOpacityPaint = new Paint() { BlendMode = BlendMode.DstIn };
+
     public ColorSpace ProcessingColorSpace { get; }
 
     public int CommitCounter => commitCounter;
@@ -102,6 +110,15 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
     private readonly List<(IOperation operation, AffectedArea affectedArea)> queuedOperations = new();
     private readonly List<ChunkyImage> activeClips = new();
     private BlendMode blendMode = BlendMode.Src;
+
+    /// <summary>
+    /// What <see cref="SetOpacity"/> was given, as an alpha. Kept apart from the paint it is
+    /// written into because the Src paths never draw that paint - they hand the stroke's chunk
+    /// over as the layer itself - so there it has to be applied by hand. See
+    /// <see cref="MixesLatestWithCommitted"/>.
+    /// </summary>
+    private byte opacity = 255;
+
     private bool lockTransparency = false;
     private VectorPath? clippingPath;
     private double? horizontalSymmetryAxis = null;
@@ -295,11 +312,8 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
                 {
                     // both exist, need to merge
                     var tempChunk = Chunk.Create(ProcessingColorSpace, suggestedResolution);
-                    tempChunk.Surface.DrawingSurface.Canvas.DrawSurface(committedChunk.Surface.DrawingSurface, 0, 0,
-                        ReplacingPaint);
-                    blendModePaint.BlendMode = blendMode;
-                    tempChunk.Surface.DrawingSurface.Canvas.DrawSurface(latestChunk.Surface.DrawingSurface, 0, 0,
-                        blendModePaint);
+                    DrawCommittedThenLatest(tempChunk.Surface.DrawingSurface.Canvas,
+                        committedChunk.Surface.DrawingSurface, latestChunk.Surface.DrawingSurface);
                     if (lockTransparency)
                         OperationHelper.ClampAlpha(tempChunk.Surface,
                             committedChunk.Surface);
@@ -371,7 +385,7 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
         lock (lockObject)
         {
             ThrowIfDisposed();
-            ChunkyImage output = new(LatestSize);
+            ChunkyImage output = new(CommittedSize);
             var chunks = FindCommittedChunks();
             foreach (var chunk in chunks)
             {
@@ -463,8 +477,9 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
                 };
             }
 
-            // something is queued, blend mode is Src so no merging needed
-            if (blendMode == BlendMode.Src)
+            // something is queued, blend mode is Src so no merging needed - unless an opacity has
+            // to be mixed in, which Src on its own cannot express
+            if (blendMode == BlendMode.Src && !MixesLatestWithCommitted)
             {
                 Chunk? latestChunk = GetLatestChunk(chunkPos, ChunkResolution.Full);
                 return latestChunk switch
@@ -488,8 +503,16 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
                 // using a whole chunk just to draw 1 pixel is kinda dumb,
                 // but this should be faster than any approach that requires allocations
                 using Chunk tempChunk = Chunk.Create(ProcessingColorSpace, ChunkResolution.Eighth);
-                using Paint committedPaint = new Paint() { Color = committedColor, BlendMode = BlendMode.Src };
-                using Paint latestPaint = new Paint() { Color = latestColor, BlendMode = this.blendMode };
+
+                // The same mix DrawCommittedThenLatest makes, in the terms this path has: scaling
+                // a colour's alpha scales its premultiplied value, so these two add up to
+                // committed * (1 - o) + latest * o.
+                using Paint committedPaint = MixesLatestWithCommitted
+                    ? new Paint() { Color = ScaleAlpha(committedColor, (byte)(255 - opacity)), BlendMode = BlendMode.Src }
+                    : new Paint() { Color = committedColor, BlendMode = BlendMode.Src };
+                using Paint latestPaint = MixesLatestWithCommitted
+                    ? new Paint() { Color = ScaleAlpha(latestColor, opacity), BlendMode = BlendMode.Plus }
+                    : new Paint() { Color = latestColor, BlendMode = this.blendMode };
                 tempChunk.Surface.DrawingSurface.Canvas.DrawRect(new RectD(VecI.Zero, new VecD(1)), committedPaint);
                 tempChunk.Surface.DrawingSurface.Canvas.DrawRect(new RectD(VecI.Zero, new VecI(1)), latestPaint);
                 return tempChunk.Surface.GetSrgbPixel(VecI.Zero);
@@ -531,6 +554,18 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
                 return true;
             }
 
+            if (MixesLatestWithCommitted && latestChunk.IsT2)
+            {
+                using var mixCtx = DrawingBackendApi.Current.RenderingDispatcher.EnsureContext();
+                using var mixedChunk = Chunk.Create(ProcessingColorSpace, resolution);
+                DrawCommittedThenLatest(mixedChunk.Surface.DrawingSurface.Canvas,
+                    committedChunk?.Surface.DrawingSurface, latestChunk.AsT2.Surface.DrawingSurface);
+                if (lockTransparency && committedChunk is not null)
+                    OperationHelper.ClampAlpha(mixedChunk.Surface, committedChunk.Surface);
+                mixedChunk.DrawChunkOn(surface, pos, paint, samplingOptions);
+                return true;
+            }
+
             // no need to combine with committed, draw directly
             if (blendMode == BlendMode.Src || committedChunk is null)
             {
@@ -547,11 +582,8 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
             using var ctx = DrawingBackendApi.Current.RenderingDispatcher.EnsureContext();
             // combine with committed and then draw
             using var tempChunk = Chunk.Create(ProcessingColorSpace, resolution);
-            tempChunk.Surface.DrawingSurface.Canvas.DrawSurface(committedChunk.Surface.DrawingSurface, 0, 0,
-                ReplacingPaint);
-            blendModePaint.BlendMode = blendMode;
-            tempChunk.Surface.DrawingSurface.Canvas.DrawSurface(latestChunk.AsT2.Surface.DrawingSurface, 0, 0,
-                blendModePaint);
+            DrawCommittedThenLatest(tempChunk.Surface.DrawingSurface.Canvas,
+                committedChunk.Surface.DrawingSurface, latestChunk.AsT2.Surface.DrawingSurface);
             if (lockTransparency)
                 OperationHelper.ClampAlpha(tempChunk.Surface, committedChunk.Surface);
             tempChunk.DrawChunkOn(surface, pos, paint, samplingOptions);
@@ -560,9 +592,88 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
         }
     }
 
+    /// <summary>
+    /// Back to fully opaque, alongside the blend mode, so a stroke starts from a known state.
+    /// </summary>
+    /// <remarks>
+    /// The opacity used to be left wherever the last stroke put it, which went unnoticed while
+    /// nothing on the Src path read it. The pixel perfect pen never sets one, so after a stroke
+    /// from a half strength brush it would have drawn at half strength as well.
+    /// </remarks>
+    private void ResetOpacity()
+    {
+        opacity = 255;
+        blendModePaint.Color = blendModePaint.Color.WithAlpha(255);
+    }
+
+    private static Color ScaleAlpha(Color color, byte scale) =>
+        color.WithAlpha((byte)(color.A * scale / 255));
+
     private bool BlendModeNeedsSource()
     {
         return blendMode is BlendMode.DstIn or BlendMode.DstOut;
+    }
+
+    /// <summary>
+    /// Whether the stroke has to be mixed with the layer by hand rather than handed over in place
+    /// of it.
+    /// </summary>
+    /// <remarks>
+    /// Src means "the stroke chunk is the layer": it is seeded with a copy of the committed chunk,
+    /// the operations replace pixels in that copy, and the copy is then swapped in. Nothing draws
+    /// <see cref="blendModePaint"/> along the way, so the opacity sitting in it has nothing to
+    /// multiply and an overwrite at half strength came out at full strength. Every other mode
+    /// composites the stroke onto the layer and picks the opacity up for free.
+    /// </remarks>
+    private bool MixesLatestWithCommitted => blendMode == BlendMode.Src && opacity < 255;
+
+    /// <summary>
+    /// Lays the committed chunk and the stroke on top of it into an <em>empty</em> canvas.
+    /// </summary>
+    /// <remarks>
+    /// Ordinarily that is the layer, then the stroke over it in the chosen blend mode. When the
+    /// mode is Src and an opacity is set, the two are mixed instead: the layer at the opacity's
+    /// complement and the stroke added at the opacity itself, which in premultiplied terms is
+    /// committed * (1 - o) + latest * o. Scaling an alpha scales the premultiplied colour with it,
+    /// so this is a true mix of both colour and alpha - which is the point, since overwriting is
+    /// the one mode that can lower a layer's alpha. Where the stroke touched nothing the two
+    /// chunks hold the same pixels and the mix returns them unchanged, so there is no need to know
+    /// where it went.
+    /// </remarks>
+    private void DrawCommittedThenLatest(Canvas canvas, DrawingSurface? committed, DrawingSurface latest)
+    {
+        if (MixesLatestWithCommitted)
+        {
+            if (committed is not null)
+            {
+                fadedCommittedPaint.Color = fadedCommittedPaint.Color.WithAlpha((byte)(255 - opacity));
+                canvas.DrawSurface(committed, 0, 0, fadedCommittedPaint);
+            }
+
+            addedLatestPaint.Color = addedLatestPaint.Color.WithAlpha(opacity);
+            canvas.DrawSurface(latest, 0, 0, addedLatestPaint);
+            return;
+        }
+
+        if (committed is not null)
+        {
+            canvas.DrawSurface(committed, 0, 0, ReplacingPaint);
+        }
+
+        blendModePaint.BlendMode = blendMode;
+        canvas.DrawSurface(latest, 0, 0, blendModePaint);
+    }
+
+    /// <summary>
+    /// Multiplies a whole chunk by the opacity, for a stroke landing where the layer has nothing
+    /// to mix with.
+    /// </summary>
+    private void FadeChunkToOpacity(Chunk chunk)
+    {
+        using var ctx = DrawingBackendApi.Current.RenderingDispatcher.EnsureContext();
+        fadeToOpacityPaint.Color = fadeToOpacityPaint.Color.WithAlpha(opacity);
+        chunk.Surface.DrawingSurface.Canvas.DrawRect(new RectD(VecD.Zero, (VecD)chunk.Surface.Size),
+            fadeToOpacityPaint);
     }
 
     public bool DrawCachedMostUpToDateChunkOn(VecI chunkPos, ChunkResolution resolution, Canvas surface,
@@ -602,6 +713,18 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
                 return true;
             }
 
+            if (MixesLatestWithCommitted && latestChunk.IsT2)
+            {
+                using var mixCtx = DrawingBackendApi.Current.RenderingDispatcher.EnsureContext();
+                using var mixedChunk = Chunk.Create(ProcessingColorSpace, resolution);
+                DrawCommittedThenLatest(mixedChunk.Surface.DrawingSurface.Canvas,
+                    committedChunk?.Surface.DrawingSurface, latestChunk.AsT2.Surface.DrawingSurface);
+                if (lockTransparency && committedChunk is not null)
+                    OperationHelper.ClampAlpha(mixedChunk.Surface, committedChunk.Surface);
+                mixedChunk.DrawChunkOn(surface, pos, paint, sampling);
+                return true;
+            }
+
             // no need to combine with committed, draw directly
             if (blendMode == BlendMode.Src || committedChunk is null)
             {
@@ -629,11 +752,8 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
 
             // combine with committed and then draw
             using var tempChunk = Chunk.Create(ProcessingColorSpace, resolution);
-            tempChunk.Surface.DrawingSurface.Canvas.DrawSurface(committedChunk.Surface.DrawingSurface, 0, 0,
-                ReplacingPaint);
-            blendModePaint.BlendMode = blendMode;
-            tempChunk.Surface.DrawingSurface.Canvas.DrawSurface(latestChunk.AsT2.Surface.DrawingSurface, 0, 0,
-                blendModePaint);
+            DrawCommittedThenLatest(tempChunk.Surface.DrawingSurface.Canvas,
+                committedChunk.Surface.DrawingSurface, latestChunk.AsT2.Surface.DrawingSurface);
             if (lockTransparency)
                 OperationHelper.ClampAlpha(tempChunk.Surface, committedChunk.Surface);
             tempChunk.DrawChunkOn(surface, pos, paint, sampling);
@@ -786,7 +906,8 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
             if (queuedOperations.Count > 0)
                 throw new InvalidOperationException(
                     "This function can only be executed when there are no queued operations");
-            blendModePaint.Color = blendModePaint.Color.WithAlpha((byte)(opacity * 255));
+            this.opacity = (byte)(opacity * 255);
+            blendModePaint.Color = blendModePaint.Color.WithAlpha(this.opacity);
         }
     }
 
@@ -1219,6 +1340,7 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
             //clear additional state
             activeClips.Clear();
             blendMode = BlendMode.Src;
+            ResetOpacity();
             lockTransparency = false;
             horizontalSymmetryAxis = null;
             verticalSymmetryAxis = null;
@@ -1304,6 +1426,7 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
             queuedOperations.Clear();
             activeClips.Clear();
             blendMode = BlendMode.Src;
+            ResetOpacity();
             lockTransparency = false;
             horizontalSymmetryAxis = null;
             verticalSymmetryAxis = null;
@@ -1342,7 +1465,7 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
                 }
 
                 // do a swap
-                if (blendMode == BlendMode.Src)
+                if (blendMode == BlendMode.Src && !MixesLatestWithCommitted)
                 {
                     // delete committed version
                     if (committedChunks[resolution].ContainsKey(pos))
@@ -1374,9 +1497,33 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
                     {
                         if (!BlendModeNeedsSource())
                         {
+                            // Over nothing there is no mix to make, but the stroke still only
+                            // counts for as much as the opacity says.
+                            if (MixesLatestWithCommitted)
+                            {
+                                FadeChunkToOpacity(chunk);
+                            }
+
                             committedChunks[resolution].Add(pos, chunk);
                         }
 
+                        continue;
+                    }
+
+                    if (MixesLatestWithCommitted)
+                    {
+                        using var mixCtx = DrawingBackendApi.Current.RenderingDispatcher.EnsureContext();
+                        using Chunk mixedChunk = Chunk.Create(ProcessingColorSpace, resolution);
+                        DrawCommittedThenLatest(mixedChunk.Surface.DrawingSurface.Canvas,
+                            maybeCommitted.Surface.DrawingSurface, chunk.Surface.DrawingSurface);
+                        if (lockTransparency)
+                        {
+                            OperationHelper.ClampAlpha(mixedChunk.Surface, maybeCommitted.Surface);
+                        }
+
+                        maybeCommitted.Surface.DrawingSurface.Canvas.DrawSurface(
+                            mixedChunk.Surface.DrawingSurface, 0, 0, ReplacingPaint);
+                        chunk.Dispose();
                         continue;
                     }
 

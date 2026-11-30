@@ -152,6 +152,13 @@ using DrawingBlendMode = Drawie.Backend.Core.Surfaces.BlendMode;
 [assembly: LocalizeEnum<PixiEditor.ChangeableDocument.Helpers.LiquifyMode>(PixiEditor.ChangeableDocument.Helpers.LiquifyMode.TwirlCounterClockwise, "LIQUIFY_MODE_TWIRLCOUNTERCLOCKWISE")]
 [assembly: LocalizeEnum<PixiEditor.ChangeableDocument.Helpers.LiquifyMode>(PixiEditor.ChangeableDocument.Helpers.LiquifyMode.Pinch, "LIQUIFY_MODE_PINCH")]
 [assembly: LocalizeEnum<PixiEditor.ChangeableDocument.Helpers.LiquifyMode>(PixiEditor.ChangeableDocument.Helpers.LiquifyMode.Expand, "LIQUIFY_MODE_EXPAND")]
+[assembly: LocalizeEnum<PixiEditor.ChangeableDocument.Helpers.NoiseMode>(PixiEditor.ChangeableDocument.Helpers.NoiseMode.Grain, "NOISE_MODE_GRAIN")]
+[assembly: LocalizeEnum<PixiEditor.ChangeableDocument.Helpers.NoiseMode>(PixiEditor.ChangeableDocument.Helpers.NoiseMode.Replace, "NOISE_MODE_REPLACE")]
+
+[assembly: LocalizeEnum<PixiEditor.ChangeableDocument.Helpers.NoiseDistribution>(PixiEditor.ChangeableDocument.Helpers.NoiseDistribution.Uniform, "NOISE_DISTRIBUTION_UNIFORM")]
+[assembly: LocalizeEnum<PixiEditor.ChangeableDocument.Helpers.NoiseDistribution>(PixiEditor.ChangeableDocument.Helpers.NoiseDistribution.Gaussian, "NOISE_DISTRIBUTION_GAUSSIAN")]
+[assembly: LocalizeEnum<PixiEditor.ChangeableDocument.Helpers.NoiseDistribution>(PixiEditor.ChangeableDocument.Helpers.NoiseDistribution.SaltPepper, "NOISE_DISTRIBUTION_SALT_PEPPER")]
+
 [assembly: LocalizeEnum<PixiEditor.ChangeableDocument.Helpers.DitherMode>(PixiEditor.ChangeableDocument.Helpers.DitherMode.None, "DITHER_MODE_NONE")]
 [assembly: LocalizeEnum<PixiEditor.ChangeableDocument.Helpers.DitherMode>(PixiEditor.ChangeableDocument.Helpers.DitherMode.Checker, "DITHER_MODE_CHECKER")]
 [assembly: LocalizeEnum<PixiEditor.ChangeableDocument.Helpers.DitherMode>(PixiEditor.ChangeableDocument.Helpers.DitherMode.Bayer2, "DITHER_MODE_BAYER2")]

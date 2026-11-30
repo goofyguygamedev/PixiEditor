@@ -40,6 +40,7 @@ internal class TransformSelectedExecutor : UpdateableChangeExecutor, ITransforma
 
     private List<Guid> disabledSnappingMembers = new();
     private bool movingAllLayers;
+    private readonly bool moveAllLayersRequested;
 
     private List<ContextualOption> AlignmentOptions { get; } = new()
     {
@@ -94,9 +95,15 @@ internal class TransformSelectedExecutor : UpdateableChangeExecutor, ITransforma
         },
     };
 
-    public TransformSelectedExecutor(bool toolLinked)
+    /// <param name="moveAllLayers">
+    /// Start with the scope Alt would have given. The keyboard asks for it this way: holding Alt
+    /// and pressing an arrow goes through a command rather than the canvas, and whether the key
+    /// state had reached the controller by then was not something to rely on.
+    /// </param>
+    public TransformSelectedExecutor(bool toolLinked, bool moveAllLayers = false)
     {
         Type = toolLinked ? ExecutorType.ToolLinked : ExecutorType.Regular;
+        moveAllLayersRequested = moveAllLayers;
     }
 
     public override ExecutionState Start()
@@ -219,8 +226,15 @@ internal class TransformSelectedExecutor : UpdateableChangeExecutor, ITransforma
     /// the move when there is a selection to widen it to: without one there is no shared area to
     /// take out of every layer, and the move would drag whole layers around by surprise.
     /// </summary>
+    /// <param name="altPressed">Alt is held right now.</param>
+    /// <param name="requested">The move was started by something that asked for every layer.</param>
+    /// <param name="hasSelection">There is a selection on the canvas.</param>
+    internal static bool MovesAllLayers(bool altPressed, bool requested, bool hasSelection) =>
+        (altPressed || requested) && hasSelection;
+
     private bool ShouldMoveAllLayers() =>
-        controller!.AltPressed && document!.SelectionPathBindable is { IsEmpty: false };
+        MovesAllLayers(controller!.AltPressed, moveAllLayersRequested,
+            document!.SelectionPathBindable is { IsEmpty: false });
 
     /// <summary>
     /// The layers this move applies to: the ones picked in the layer panel, or, with Alt held,

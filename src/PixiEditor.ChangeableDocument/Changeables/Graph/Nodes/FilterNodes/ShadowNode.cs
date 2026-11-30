@@ -15,6 +15,9 @@ public class ShadowNode : FilterNode
     public InputProperty<VecD> Sigma { get; }
     public InputProperty<Color> Color { get; }
 
+    // Reads neighbouring pixels: see FilterNode.SupportsIterativeRendering.
+    public override bool SupportsIterativeRendering => false;
+
     public ShadowNode()
     {
         Offset = CreateInput(OffsetPropertyName, "OFFSET", new VecD(5, 5));

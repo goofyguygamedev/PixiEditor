@@ -1,0 +1,99 @@
+﻿<dialogs:PixiEditorPopup x:Class="PixiEditor.Views.Dialogs.ReplayExportPopup"
+                         x:ClassModifier="internal"
+                         xmlns="https://github.com/avaloniaui"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                         xmlns:ui="clr-namespace:PixiEditor.UI.Common.Localization;assembly=PixiEditor.UI.Common"
+                         xmlns:dialogs="clr-namespace:PixiEditor.Views.Dialogs"
+                         mc:Ignorable="d"
+                         x:CompileBindings="False"
+                         d:Title="Export replay" Height="380" Width="460" MinHeight="380" MinWidth="460"
+                         CanResize="False"
+                         CanMinimize="False"
+                         x:Name="popup"
+                         ui:Translator.Key="TIMELAPSE_EXPORT_REPLAY">
+
+    <DockPanel Margin="20,10,20,15">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Width="90" Margin="0,0,10,0" Click="CancelButton_Click"
+                    IsEnabled="{Binding ElementName=popup, Path=!IsRendering}"
+                    ui:Translator.Key="CANCEL" />
+            <Button Width="90" IsDefault="True" Click="ExportButton_Click"
+                    IsEnabled="{Binding ElementName=popup, Path=!IsRendering}"
+                    ui:Translator.Key="TIMELAPSE_EXPORT_CONFIRM" />
+        </StackPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0"
+                    IsVisible="{Binding ElementName=popup, Path=IsRendering}">
+            <TextBlock Foreground="{DynamicResource ThemeForegroundBrush}" FontSize="12"
+                       ui:Translator.Key="TIMELAPSE_EXPORT_RENDERING" />
+            <ProgressBar Height="6" Margin="0,6,0,0" Minimum="0" Maximum="1"
+                         Value="{Binding ElementName=popup, Path=Progress}" />
+        </StackPanel>
+
+        <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="150,*,56">
+                <TextBlock Grid.Column="0" VerticalAlignment="Center"
+                           Foreground="{DynamicResource ThemeForegroundBrush}"
+                           ui:Translator.Key="TIMELAPSE_TARGET_LENGTH" />
+                <Slider Grid.Column="1" VerticalAlignment="Center" Minimum="2" Maximum="120"
+                        TickFrequency="1" IsSnapToTickEnabled="True"
+                        IsEnabled="{Binding ElementName=popup, Path=!IsRendering}"
+                        Value="{Binding ElementName=popup, Path=TargetSeconds, Mode=TwoWay}" />
+                <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                           Foreground="{DynamicResource ThemeForegroundBrush}"
+                           Text="{Binding ElementName=popup, Path=TargetSeconds, StringFormat='{}{0:N0} s'}" />
+            </Grid>
+
+            <Grid ColumnDefinitions="150,*,56">
+                <TextBlock Grid.Column="0" VerticalAlignment="Center"
+                           Foreground="{DynamicResource ThemeForegroundBrush}"
+                           ui:Translator.Key="TIMELAPSE_LAST_FRAME_HOLD" />
+                <Slider Grid.Column="1" VerticalAlignment="Center" Minimum="0" Maximum="10"
+                        TickFrequency="0.5" IsSnapToTickEnabled="True"
+                        IsEnabled="{Binding ElementName=popup, Path=!IsRendering}"
+                        Value="{Binding ElementName=popup, Path=HoldSeconds, Mode=TwoWay}" />
+                <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                           Foreground="{DynamicResource ThemeForegroundBrush}"
+                           Text="{Binding ElementName=popup, Path=HoldSeconds, StringFormat='{}{0:N1} s'}" />
+            </Grid>
+
+            <Border Background="{DynamicResource ThemeControlLowBrush}" CornerRadius="4" Padding="12">
+                <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Margin="0,0,0,6"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               ui:Translator.Key="TIMELAPSE_SUMMARY_FRAMES" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" TextWrapping="Wrap"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               Text="{Binding ElementName=popup, Path=FramesText}" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Margin="0,0,0,6"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               ui:Translator.Key="TIMELAPSE_SUMMARY_LENGTH" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               Text="{Binding ElementName=popup, Path=LengthText}" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Margin="0,0,0,6"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               ui:Translator.Key="TIMELAPSE_SUMMARY_SIZE" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,0,0,6"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               Text="{Binding ElementName=popup, Path=SizeText}" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               ui:Translator.Key="TIMELAPSE_SUMMARY_RENDER" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" TextWrapping="Wrap"
+                               Foreground="{DynamicResource ThemeForegroundBrush}"
+                               Text="{Binding ElementName=popup, Path=RenderText}" />
+                </Grid>
+            </Border>
+
+            <TextBlock Foreground="{DynamicResource ThemeForegroundBrush}" FontSize="12" TextWrapping="Wrap"
+                       IsVisible="{Binding ElementName=popup, Path=FramesSkipped}"
+                       ui:Translator.Key="TIMELAPSE_FRAMES_SKIPPED" />
+        </StackPanel>
+    </DockPanel>
+</dialogs:PixiEditorPopup>

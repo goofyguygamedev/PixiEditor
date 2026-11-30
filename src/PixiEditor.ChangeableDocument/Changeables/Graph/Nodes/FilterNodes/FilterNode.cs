@@ -15,7 +15,21 @@ public abstract class FilterNode : Node, IIterativeRenderSupport
 
     protected override bool ExecuteOnlyOnCacheChange => true;
     protected override CacheTriggerFlags CacheTrigger => CacheTriggerFlags.Inputs;
-    public bool SupportsIterativeRendering => true;
+
+    /// <summary>
+    /// Whether the viewport may redraw only the chunks a change touched while this filter is in the
+    /// graph.
+    /// </summary>
+    /// <remarks>
+    /// A colour filter decides each pixel from that pixel alone, so it survives a partial render:
+    /// true is right for it. A filter that reads the pixels *around* the one it writes does not,
+    /// and must say so by overriding this. The fault it guards against: a partial render clips the
+    /// scene to the touched chunks, so light a blur throws outside them is never drawn and light it
+    /// threw there on an earlier frame is never cleared. A glowing layer's halo was left standing
+    /// over a layer above it, as though the two had swapped places, and leftovers of an undone
+    /// merge stayed on screen.
+    /// </remarks>
+    public virtual bool SupportsIterativeRendering => true;
 
     public FilterNode()
     {

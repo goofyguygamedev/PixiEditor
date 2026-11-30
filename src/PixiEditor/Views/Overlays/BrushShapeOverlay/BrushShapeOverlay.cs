@@ -273,14 +273,29 @@ internal class BrushShapeOverlay : Overlay
         Refresh();
     }
 
+    /// <remarks>
+    /// The new shape is worked out before the old one is let go. Disposing first meant that
+    /// anything going wrong in between left a disposed path still installed and still being
+    /// drawn - and the next attempt began by disposing it again, so the ghost shape never came
+    /// back. Keeping the old one on failure costs a stale outline for a moment; losing it costs
+    /// the outline for the rest of the session.
+    /// </remarks>
     private void UpdateBrushShape(VecD pos)
     {
         if (BrushData.BrushGraph == null) return;
 
         try
         {
-            BrushShape?.Dispose();
-            BrushShape = engine.EvaluateShape(pos, BrushData);
+            VectorPath? shape = engine.EvaluateShape(pos, BrushData);
+            VectorPath? previous = BrushShape;
+
+            if (ReferenceEquals(previous, shape))
+            {
+                return;
+            }
+
+            BrushShape = shape;
+            previous?.Dispose();
         }
         catch (Exception ex)
         {

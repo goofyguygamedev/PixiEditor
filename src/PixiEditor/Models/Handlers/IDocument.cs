@@ -54,6 +54,17 @@ internal interface IDocument : IHandler, Extensions.CommonApi.Documents.IDocumen
     public SceneRenderer SceneRenderer { get; }
     public ColorSpace ProcessingColorSpace { get; }
     public bool IsDisposed { get; }
+
+    /// <summary>
+    /// Whether a change that blocks other actions is in progress - a transform waiting to be
+    /// confirmed, an image just pasted and not yet placed.
+    /// </summary>
+    /// <remarks>
+    /// Worth asking before writing to a member: the setters drop writes without a word while this
+    /// is true (see StructureMemberViewModel), so anything keeping its own record of what it
+    /// changed would otherwise throw that record away against writes that never landed.
+    /// </remarks>
+    public bool BlockingUpdateableChangeActive { get; }
     public void RemoveSoftSelectedMember(IStructureMemberHandler member);
     public void ClearSoftSelectedMembers();
     public void AddSoftSelectedMember(IStructureMemberHandler member);
@@ -70,10 +81,13 @@ internal interface IDocument : IHandler, Extensions.CommonApi.Documents.IDocumen
     public Color PickColor(VecD controllerLastPrecisePosition, DocumentScope scope, bool includeReference,
         bool includeCanvas, int frame, bool isTopMost, string? customOutput, Guid? viewportId = null);
 
-    public HashSet<Guid> ExtractSelectedLayers(bool includeFoldersWithMask = false);
+    public HashSet<Guid> ExtractSelectedLayers(bool includeFoldersWithMask = false, bool primaryOnly = false);
     public List<Guid> GetSelectedMembersInOrder(bool includeNested = false);
     public void UpdateSavedState();
     public void OnUndoBoundaryPassed();
+
+    /// <summary>Recounts hidden members, for the panel's offer to show them all again.</summary>
+    internal void RecountHiddenMembers();
 
     internal void InternalRaiseLayersChanged(LayersChangedEventArgs e);
     internal void InternalMarkSaveState(DocumentMarkType type);

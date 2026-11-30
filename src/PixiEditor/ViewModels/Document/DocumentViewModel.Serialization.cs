@@ -75,7 +75,12 @@ internal partial class DocumentViewModel
         byte[]? previewBytes = null;
         if (preview.IsT1)
         {
-            previewBytes = preview.AsT1.DrawingSurface.Snapshot().Encode().AsSpan().ToArray();
+            using (Image snapshot = preview.AsT1.DrawingSurface.Snapshot())
+            using (ImgData encoded = snapshot.Encode())
+            {
+                previewBytes = encoded.AsSpan().ToArray();
+            }
+
             preview.AsT1.Dispose();
         }
 
@@ -468,7 +473,8 @@ internal partial class DocumentViewModel
             VecI newSize = new VecI((int)(bounds.Width * resizeFactor.X), (int)(bounds.Height * resizeFactor.Y));
             using var resized = surface.Resize(newSize, ResizeMethod.NearestNeighbor);
             using var snapshot = resized.DrawingSurface.Snapshot();
-            targetBytes = snapshot.Encode().AsSpan().ToArray();
+            using ImgData encoded = snapshot.Encode();
+            targetBytes = encoded.AsSpan().ToArray();
 
             targetBounds = new RectD(targetBounds.X * resizeFactor.X, targetBounds.Y * resizeFactor.Y, newSize.X,
                 newSize.Y);
@@ -476,8 +482,9 @@ internal partial class DocumentViewModel
         else
         {
             using var snapshot = surface.DrawingSurface.Snapshot();
+            using ImgData encoded = snapshot.Encode();
 
-            targetBytes = snapshot.Encode().AsSpan().ToArray();
+            targetBytes = encoded.AsSpan().ToArray();
         }
 
         image.X.Unit = SvgNumericUnit.FromUserUnits(targetBounds.X);

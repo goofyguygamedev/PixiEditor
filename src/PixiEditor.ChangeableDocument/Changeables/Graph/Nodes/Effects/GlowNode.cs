@@ -34,6 +34,9 @@ public class GlowNode : FilterNode
     public InputProperty<double> Brightness { get; }
     public InputProperty<VecD> Radius { get; }
 
+    // Reads neighbouring pixels: see FilterNode.SupportsIterativeRendering.
+    public override bool SupportsIterativeRendering => false;
+
     private ImageFilter? lastGlowFilter;
     private ImageFilter? lastBlendFilter;
 

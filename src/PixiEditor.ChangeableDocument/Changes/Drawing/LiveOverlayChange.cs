@@ -4,6 +4,7 @@ using Drawie.Backend.Core;
 using Drawie.Backend.Core.Surfaces;
 using Drawie.Backend.Core.Surfaces.ImageData;
 using Drawie.Backend.Core.Surfaces.PaintImpl;
+using Drawie.Backend.Core.Vector;
 using Drawie.Numerics;
 using PixiEditor.ChangeableDocument.Changes.Selection;
 using PixiEditor.ChangeableDocument.Helpers;
@@ -26,11 +27,11 @@ internal abstract class LiveOverlayChange : UpdateableChange
     private readonly bool drawOnMask;
     private readonly int frame;
 
-    private Surface? source;
     private Surface? patch;
+    private VectorPath? replacementClip;
+    private DrawingBlendMode patchBlendMode;
 
-    // Kept between updates rather than built per update: a live change rebuilds on every pointer
-    // move, and allocating and freeing canvas-sized GPU surfaces that often is most of the cost.
+    // Reuse the canvas-sized surface for live updates while the pointer moves.
     private Surface? overlay;
     private RectI patchBounds;
     private CommittedChunkStorage? storedChunks;
@@ -71,7 +72,7 @@ internal abstract class LiveOverlayChange : UpdateableChange
         Height = target.Size.Y;
 
         ChunkyImage image = DrawingChangeHelper.GetTargetImageOrThrow(target, memberGuid, drawOnMask, frame)!;
-        source = new Surface(ReadbackInfo.WithSize(target.Size));
+        using Surface source = new(ReadbackInfo.WithSize(target.Size));
         image.DrawCommittedRegionOn(new RectD(0, 0, Width, Height), ChunkResolution.Full,
             source.DrawingSurface.Canvas, VecI.Zero);
 
@@ -85,6 +86,10 @@ internal abstract class LiveOverlayChange : UpdateableChange
         if (!target.Selection.SelectionPath.IsEmpty)
         {
             Selection = SelectionMaskHelper.Rasterize(target.Selection.SelectionPath, target.Size);
+            if (OverlayReplacesPixels)
+            {
+                replacementClip = new VectorPath(target.Selection.SelectionPath);
+            }
         }
 
         return true;
@@ -112,7 +117,10 @@ internal abstract class LiveOverlayChange : UpdateableChange
         if (firstApply)
         {
             RebuildPatch();
-            ReleaseSource();
+            Pixels = [];
+            Selection = null;
+            overlay?.Dispose();
+            overlay = null;
         }
 
         if (patch is null)
@@ -143,8 +151,7 @@ internal abstract class LiveOverlayChange : UpdateableChange
         storedChunks?.Dispose();
         patch?.Dispose();
         overlay?.Dispose();
-        overlay = null;
-        ReleaseSource();
+        replacementClip?.Dispose();
     }
 
     /// <summary>
@@ -156,22 +163,8 @@ internal abstract class LiveOverlayChange : UpdateableChange
         patch = null;
     }
 
-    private void ReleaseSource()
-    {
-        source?.Dispose();
-        source = null;
-        Pixels = [];
-        Selection = null;
-    }
-
     private void RebuildPatch()
     {
-        if (source is null)
-        {
-            DiscardPatch();
-            return;
-        }
-
         byte[]? overlayBytes = BuildOverlay(out BlendMode blendMode);
         if (overlayBytes is null || FindPaintedBounds(overlayBytes) is not { } bounds)
         {
@@ -185,8 +178,6 @@ internal abstract class LiveOverlayChange : UpdateableChange
         // Src, so the bytes replace the surface rather than blending into the last update's.
         overlay.DrawBytes(size, overlayBytes, ColorType.Rgba8888, AlphaType.Unpremul);
 
-        // Blended here, against the original pixels, and replaced into the layer afterwards. Handing
-        // the blend mode to the layer draw would apply it over whatever is already queued there.
         if (patch is null || patch.Size != bounds.Size)
         {
             patch?.Dispose();
@@ -194,14 +185,9 @@ internal abstract class LiveOverlayChange : UpdateableChange
         }
 
         patchBounds = bounds;
-        Canvas canvas = patch.DrawingSurface.Canvas;
+        patchBlendMode = OverlayReplacesPixels ? DrawingBlendMode.Src : RenderContext.GetDrawingBlendMode(blendMode);
         using Paint copy = new() { BlendMode = DrawingBlendMode.Src };
-        using Paint blend = new()
-        {
-            BlendMode = OverlayReplacesPixels ? DrawingBlendMode.Src : RenderContext.GetDrawingBlendMode(blendMode)
-        };
-        canvas.DrawSurface(source.DrawingSurface, -patchBounds.X, -patchBounds.Y, copy);
-        canvas.DrawSurface(overlay.DrawingSurface, -patchBounds.X, -patchBounds.Y, blend);
+        patch.DrawingSurface.Canvas.DrawSurface(overlay.DrawingSurface, -bounds.X, -bounds.Y, copy);
     }
 
     /// <summary>
@@ -225,7 +211,10 @@ internal abstract class LiveOverlayChange : UpdateableChange
 
             for (int x = 0; x < width; x++)
             {
-                if (overlay[rowOffset + (x * 4) + 3] == 0)
+                int alpha = rowOffset + (x * 4) + 3;
+                // Replacing effects can erase the last opaque pixel. Its original extent must
+                // still be written, even when the result is entirely transparent.
+                if (overlay[alpha] == 0 && (!OverlayReplacesPixels || Pixels[alpha] == 0))
                 {
                     continue;
                 }
@@ -264,7 +253,14 @@ internal abstract class LiveOverlayChange : UpdateableChange
         if (patch is null)
             return;
 
-        using Paint replace = new() { BlendMode = DrawingBlendMode.Src };
-        image.EnqueueDrawImage(patchBounds.Pos, patch, replace);
+        if (replacementClip is not null)
+        {
+            image.SetClippingPath(replacementClip);
+        }
+
+        // Each preview resets the image queue before drawing. Blend onto that original layer
+        // directly so transparent pixels in the patch cannot round-trip unrelated artwork.
+        using Paint paint = new() { BlendMode = patchBlendMode };
+        image.EnqueueDrawImage(patchBounds.Pos, patch, paint);
     }
 }

@@ -49,6 +49,31 @@ public class MoveAllLayersTests : FullPixiEditorTest
     }
 
     [AvaloniaFact]
+    public void TheKeyboardCanAskForTheWidenedMoveWithoutHoldingAlt()
+    {
+        // Alt and a drag read the key straight off the controller, but Alt and an arrow key arrive
+        // as a shortcut, and whether the key state had reached the controller by the time the
+        // transform started was not worth relying on - so the command says what it wants instead.
+        Assert.True(TransformSelectedExecutor.MovesAllLayers(
+            altPressed: false, requested: true, hasSelection: true));
+
+        Assert.True(TransformSelectedExecutor.MovesAllLayers(
+            altPressed: true, requested: false, hasSelection: true));
+
+        Assert.False(TransformSelectedExecutor.MovesAllLayers(
+            altPressed: false, requested: false, hasSelection: true));
+    }
+
+    [AvaloniaFact]
+    public void WithNoSelectionTheMoveStaysWithTheChosenLayers()
+    {
+        // There is no shared area to take out of every layer, so a widened move would drag whole
+        // layers about by surprise. Asking for it explicitly does not change that.
+        Assert.False(TransformSelectedExecutor.MovesAllLayers(
+            altPressed: true, requested: true, hasSelection: false));
+    }
+
+    [AvaloniaFact]
     public void TheMoveToolKeepsAltForItself()
     {
         // Alt transiently switches to the colour picker for every tool that does not claim it, so

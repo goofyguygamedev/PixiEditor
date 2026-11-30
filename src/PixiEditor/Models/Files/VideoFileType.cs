@@ -42,17 +42,26 @@ internal abstract class VideoFileType : IoFileType
 
         job?.Report(0.5, new LocalizedString("RENDERING_VIDEO"));
         CancellationToken token = job?.CancellationTokenSource.Token ?? CancellationToken.None;
-        var result = config.AnimationRenderer.Render(frames, pathWithExtension, token, progress =>
+        bool result;
+        try
         {
-            job?.Report((progress / 100f) * 0.5f + 0.5, new LocalizedString("RENDERING_VIDEO"));
-        });
+            result = config.AnimationRenderer.Render(frames, pathWithExtension, token, progress =>
+            {
+                job?.Report((progress / 100f) * 0.5f + 0.5, new LocalizedString("RENDERING_VIDEO"));
+            });
+        }
+        finally
+        {
+            // In a finally because a render that throws - or is cancelled - leaks the whole
+            // animation's frames otherwise, and they are freed on the finalizer thread, which is
+            // where that turns into a crash inside Skia rather than merely wasted memory.
+            foreach (var frame in frames)
+            {
+                frame.Dispose();
+            }
+        }
 
         job?.Report(1, new LocalizedString("FINISHED"));
-
-        foreach (var frame in frames)
-        {
-            frame.Dispose();
-        }
 
         return result ? new SaveResult(SaveResultType.Success) : new SaveResult(SaveResultType.CustomError, new LocalizedString("ERR_RENDERING_FAILED"));
     }
@@ -77,17 +86,24 @@ internal abstract class VideoFileType : IoFileType
 
         job?.Report(0.5, new LocalizedString("RENDERING_VIDEO"));
         CancellationToken token = job?.CancellationTokenSource.Token ?? CancellationToken.None;
-        var result = await config.AnimationRenderer.RenderAsync(frames, pathWithExtension, token, progress =>
+        bool result;
+        try
         {
-            job?.Report((progress / 100f) * 0.5f + 0.5, new LocalizedString("RENDERING_VIDEO"));
-        });
+            result = await config.AnimationRenderer.RenderAsync(frames, pathWithExtension, token, progress =>
+            {
+                job?.Report((progress / 100f) * 0.5f + 0.5, new LocalizedString("RENDERING_VIDEO"));
+            });
+        }
+        finally
+        {
+            // See SaveVideo: on every path, or a failed render leaves the frames to the finalizer.
+            foreach (var frame in frames)
+            {
+                frame.Dispose();
+            }
+        }
 
         job?.Report(1, new LocalizedString("FINISHED"));
-
-        foreach (var frame in frames)
-        {
-            frame.Dispose();
-        }
 
         return result ? new SaveResult(SaveResultType.Success) : new SaveResult(SaveResultType.CustomError, new LocalizedString("ERR_RENDERING_FAILED"));
     }

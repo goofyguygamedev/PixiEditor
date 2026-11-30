@@ -51,6 +51,11 @@ public readonly record struct EdgeShadeShape(
 /// </remarks>
 public static class EdgeShader
 {
+    // The arrays handed to Compute cover the whole canvas - the tool reads the layer at document
+    // size, and the node processes the whole render - so their bounds are the canvas bounds, which
+    // is what lets the walk below treat leaving them as reaching the border. A crop would be shaded
+    // along its cut sides as though they were the edge of the artwork.
+
     /// <summary>Region id of a pixel that belongs to no region.</summary>
     public const int NoRegion = -1;
 
@@ -326,6 +331,13 @@ public static class EdgeShader
                 int sampleY = y + ray.DeltaY[step];
                 if (sampleX < 0 || sampleY < 0 || sampleX >= width || sampleY >= height)
                 {
+                    // The canvas border is an edge like any other. A shape drawn right up to it
+                    // genuinely stops there, and walking off used to count as finding nothing at
+                    // all - so angling the light at a side that lay on the border did nothing, and
+                    // anything filling the canvas could not be shaded from its own sides. The edge
+                    // mask is not consulted here: there is no pixel out there to have a colour, and
+                    // the border is an edge whatever the artwork is made of.
+                    best = distance;
                     break;
                 }
 

@@ -80,6 +80,33 @@ public class FillAreaPipelineTests : PixiEditorTest
     private static FillAreaParameters Fill(Color color, float tolerance = 0f, bool contiguous = true) =>
         new(color, false, tolerance, FloodFillMode.Overlay, contiguous);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SingleLayerFillOnAMaskSamplesTheMaskInsteadOfTheArtwork(bool live)
+    {
+        var (tracker, layer) = CreateTwoBlocks();
+        using var disposable = tracker;
+        Run(tracker, new CreateStructureMemberMask_Action(layer), new ChangeBoundary_Action());
+        VecI point = new(4, 4);
+        if (live)
+        {
+            Run(tracker, new FillArea_Action(layer, point, Fill(Red), true, 0),
+                new EndFillArea_Action(), new ChangeBoundary_Action());
+        }
+        else
+        {
+            Run(tracker, new FloodFill_Action(layer, point, Red, false, 0f, FloodFillMode.Overlay, true, true, 0),
+                new ChangeBoundary_Action());
+        }
+
+        // The blank mask is all one region although the layer under it has two colour areas.
+        var mask = tracker.Document.FindMemberOrThrow(layer).EmbeddedMask!;
+        Assert.Equal(Red, mask.GetCommittedPixel(point));
+        Assert.Equal(Red, mask.GetCommittedPixel(new VecI(10, 4)));
+        Assert.Equal(NearlyDark, PixelAt(tracker, layer, 10, 4));
+    }
+
     [Fact]
     public void RaisingTheToleranceWidensTheFillThatIsAlreadyOnScreen()
     {
