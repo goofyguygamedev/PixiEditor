@@ -285,46 +285,52 @@ internal class Scene : Zoombox.Zoombox, ICustomHitTest
 
     protected override async void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        using var ctx = DrawingBackendApi.Current.RenderingDispatcher.EnsureContext();
-
-        framebuffer?.Dispose();
-        framebuffer = null;
-
-        if (initialized)
-        {
-            var toDispose = surface;
-            surface = null;
-            Dispatcher.UIThread.Post(() =>
-            {
-                toDispose?.Dispose();
-            });
-
-            await FreeGraphicsResources();
-            checkerPaint?.Shader?.Dispose();
-            checkerPaint?.Dispose();
-            checkerPaint = null;
-        }
-
-        initialized = false;
+        await TearDownComposition();
         base.OnDetachedFromVisualTree(e);
     }
 
     protected override async void OnDetachedFromLogicalTree(LogicalTreeAttachmentEventArgs e)
     {
+        // Still on screen: not a removal, and Loaded will not fire again to rebuild what a teardown
+        // would take away. The visual detach of a real removal tears everything down.
+        if (VisualRoot == null)
+        {
+            await TearDownComposition();
+        }
+
+        base.OnDetachedFromLogicalTree(e);
+    }
+
+    /// <summary>
+    /// Bumped whenever the composition surface is torn down or a new one is made, so an
+    /// initialization still waiting on the GPU interop can tell it has been overtaken.
+    /// </summary>
+    private int compositionGeneration;
+
+    /// <summary>
+    /// Gives back the composition surface and the GPU resources behind it.
+    /// </summary>
+    /// <remarks>
+    /// The surface used to be disposed only once initialization had finished. A viewport closed
+    /// before then - or one whose surface was replaced by a second <see cref="InitializeComposition"/>
+    /// - simply dropped it, and the compositor's last snapshot inside it is a GPU texture owned by
+    /// an <c>SKImage</c>. Nothing disposed that image, so the garbage collector's finalizer thread
+    /// did, calling glDeleteTextures with no GL context current, which took the process down in
+    /// opengl32 - the crash seen when closing a tab.
+    /// </remarks>
+    private async Task TearDownComposition()
+    {
+        compositionGeneration++;
+
         using var ctx = DrawingBackendApi.Current.RenderingDispatcher.EnsureContext();
 
         framebuffer?.Dispose();
         framebuffer = null;
 
-        if (initialized)
-        {
-            var toDispose = surface;
-            surface = null;
-            Dispatcher.UIThread.Post(() =>
-            {
-                toDispose?.Dispose();
-            });
+        DisposeSurface();
 
+        if (initialized || resources != null)
+        {
             await FreeGraphicsResources();
             checkerPaint?.Shader?.Dispose();
             checkerPaint?.Dispose();
@@ -332,7 +338,19 @@ internal class Scene : Zoombox.Zoombox, ICustomHitTest
         }
 
         initialized = false;
-        base.OnDetachedFromLogicalTree(e);
+    }
+
+    private void DisposeSurface()
+    {
+        var toDispose = surface;
+        surface = null;
+        if (toDispose == null)
+            return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            toDispose.Dispose();
+        });
     }
 
     private async void InitializeComposition()
@@ -345,16 +363,43 @@ internal class Scene : Zoombox.Zoombox, ICustomHitTest
                 return;
             }
 
+            int generation = ++compositionGeneration;
+
             compositor = selfVisual.Compositor;
 
+            // A surface left from an earlier initialization would otherwise be dropped undisposed.
+            DisposeSurface();
             surface = compositor.CreateDrawingSurface();
+            var createdSurface = surface;
             surfaceVisual = compositor.CreateSurfaceVisual();
 
             surfaceVisual.Size = new Vector(Bounds.Width, Bounds.Height);
 
             surfaceVisual.Surface = surface;
             ElementComposition.SetElementChildVisual(this, surfaceVisual);
-            var (result, initInfo) = await DoInitialize(compositor, surface);
+
+            var interop = await compositor.TryGetCompositionGpuInterop();
+
+            // Detached, or initialized again, while waiting: the teardown has already disposed
+            // this surface, and resources must not be made for it.
+            if (generation != compositionGeneration || surface != createdSurface)
+            {
+                return;
+            }
+
+            // Resources from an earlier initialization would be overwritten without being freed.
+            if (interop != null && resources != null)
+            {
+                await FreeGraphicsResources();
+                if (generation != compositionGeneration || surface != createdSurface)
+                {
+                    return;
+                }
+            }
+
+            var (result, initInfo) = interop == null
+                ? (false, "Composition interop not available")
+                : InitializeGraphicsResources(compositor, createdSurface, interop);
             info = initInfo;
 
             initialized = result;
@@ -1134,18 +1179,6 @@ internal class Scene : Zoombox.Zoombox, ICustomHitTest
 
         Matrix3X3 solveMatrixDiff = current.Concat(old.Invert());
         return solveMatrixDiff;
-    }
-
-    private async Task<(bool success, string info)> DoInitialize(Compositor compositor,
-        CompositionDrawingSurface surface)
-    {
-        var interop = await compositor.TryGetCompositionGpuInterop();
-        if (interop == null)
-        {
-            return (false, "Composition interop not available");
-        }
-
-        return InitializeGraphicsResources(compositor, surface, interop);
     }
 
     protected (bool success, string info) InitializeGraphicsResources(Compositor targetCompositor,
