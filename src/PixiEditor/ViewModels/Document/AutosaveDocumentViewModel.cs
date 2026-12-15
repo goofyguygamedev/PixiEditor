@@ -124,6 +124,15 @@ internal class AutosaveDocumentViewModel : ObservableObject
         return Autosave(AutosaveHistoryType.OnClose);
     }
 
+    /// <summary>
+    /// Notes in the autosave history that the user closed this document mid-session, so recovery
+    /// after a crash does not bring it back.
+    /// </summary>
+    public void RecordUserClosed()
+    {
+        AddAutosaveHistoryEntry(AutosaveHistoryType.UserClosed, AutosaveHistoryResult.NothingToSave);
+    }
+
     public void AddAutosaveHistoryEntry(AutosaveHistoryType type, AutosaveHistoryResult result)
     {
         List<AutosaveHistorySession>? historySessions =

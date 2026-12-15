@@ -1099,6 +1099,9 @@ internal class FileViewModel : SubViewModel<ViewModelMain>
         foreach (var documentHistory in perDocumentHistories)
         {
             AutosaveHistoryEntry lastEntry = documentHistory[^1];
+            if (lastEntry.Type == AutosaveHistoryType.UserClosed)
+                continue;
+
             try
             {
                 if (tryRecover && lastEntry.Type != AutosaveHistoryType.OnClose)
@@ -1149,6 +1152,11 @@ internal class FileViewModel : SubViewModel<ViewModelMain>
             foreach (var backup in lastBackups)
             {
                 AutosaveHistoryEntry lastEntry = backup[^1];
+
+                // The user closed it before the crash; it was not open when the editor went down.
+                if (lastEntry.Type == AutosaveHistoryType.UserClosed)
+                    continue;
+
                 LoadNewest(lastEntry.OriginalPath, AutosaveHelper.GetAutosavePath(lastEntry.TempFileGuid), false);
             }
 

@@ -235,7 +235,15 @@ internal partial class ViewModelMain : ViewModelBase, ICommandsHandler
     public async Task CloseWindow()
     {
         ResetNextSessionFiles();
-        UserWantsToClose = await DisposeAllDocumentsWithSaveConfirmation();
+        closingForShutdown = true;
+        try
+        {
+            UserWantsToClose = await DisposeAllDocumentsWithSaveConfirmation();
+        }
+        finally
+        {
+            closingForShutdown = UserWantsToClose;
+        }
 
         if (UserWantsToClose)
         {
@@ -305,9 +313,46 @@ internal partial class ViewModelMain : ViewModelBase, ICommandsHandler
         return true;
     }
 
+    /// <summary>
+    /// True while every document is being closed because the editor is shutting down, as opposed to
+    /// the user closing a tab.
+    /// </summary>
+    /// <remarks>
+    /// The two used to be treated alike: closing a tab added it to the files to reopen next launch
+    /// and wrote an OnClose autosave entry. Only a clean shutdown clears that list, so after a crash
+    /// every tab closed during the session came back - and the OnClose entry also made the crash
+    /// look like a clean shutdown, so crash recovery never ran.
+    /// </remarks>
+    private bool closingForShutdown;
+
+    private void RemoveFromNextSessionFiles(string? originalPath, string? autosavePath)
+    {
+        SessionFile[]? stored = IPreferences.Current
+            .GetLocalPreference<SessionFile[]>(PreferencesConstants.NextSessionFiles);
+        if (stored is null || stored.Length == 0)
+            return;
+
+        List<SessionFile> sessionFiles = stored.ToList();
+        int removed = sessionFiles.RemoveAll(x =>
+            (x.OriginalFilePath != null && x.OriginalFilePath == originalPath) ||
+            (x.AutosaveFilePath != null && x.AutosaveFilePath == autosavePath));
+        if (removed > 0)
+            IPreferences.Current.UpdateLocalPreference(PreferencesConstants.NextSessionFiles, sessionFiles.ToArray());
+    }
+
     private void OnBeforeDocumentClosed(DocumentViewModel document)
     {
-        if (!AutosaveViewModel.SaveSessionStateEnabled || DebugSubViewModel.ModifiedEditorData)
+        if (DebugSubViewModel.ModifiedEditorData)
+            return;
+
+        if (!closingForShutdown)
+        {
+            document.AutosaveViewModel.RecordUserClosed();
+            RemoveFromNextSessionFiles(document.FullFilePath, document.AutosaveViewModel.LastAutosavedPath);
+            return;
+        }
+
+        if (!AutosaveViewModel.SaveSessionStateEnabled)
             return;
 
         document.AutosaveViewModel.AutosaveOnClose();
@@ -324,6 +369,12 @@ internal partial class ViewModelMain : ViewModelBase, ICommandsHandler
 
     private void OnLazyDocumentClosed(LazyDocumentViewModel document)
     {
+        if (!closingForShutdown)
+        {
+            RemoveFromNextSessionFiles(document.OriginalPath, document.AutosavePath);
+            return;
+        }
+
         List<SessionFile> sessionFiles = IPreferences.Current
             .GetLocalPreference<SessionFile[]>(PreferencesConstants.NextSessionFiles)?.ToList() ?? new();
         sessionFiles.RemoveAll(x =>
@@ -412,7 +463,15 @@ internal partial class ViewModelMain : ViewModelBase, ICommandsHandler
         Dispatcher.UIThread.InvokeAsync(async () =>
         {
             ResetNextSessionFiles();
-            UserWantsToClose = await DisposeAllDocumentsWithSaveConfirmation();
+            closingForShutdown = true;
+            try
+            {
+                UserWantsToClose = await DisposeAllDocumentsWithSaveConfirmation();
+            }
+            finally
+            {
+                closingForShutdown = UserWantsToClose;
+            }
 
             if (UserWantsToClose)
             {
