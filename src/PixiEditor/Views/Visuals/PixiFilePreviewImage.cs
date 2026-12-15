@@ -89,7 +89,20 @@ internal class PixiFilePreviewImage : TextureControl
 
     private void SetImage(Texture? texture)
     {
+        // Off screen by the time it loaded: it would never be disposed.
+        if (VisualRoot == null)
+        {
+            texture?.Dispose();
+            return;
+        }
+
+        // Two loads can race (path set, then attached); keep the newest and free the other.
+        var previous = Texture;
         Texture = texture!;
+        if (previous != null && !ReferenceEquals(previous, texture))
+        {
+            previous.Dispose();
+        }
 
         if (texture != null)
         {
@@ -157,6 +170,21 @@ internal class PixiFilePreviewImage : TextureControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
-        Texture?.Dispose();
+
+        // Let go of it as well as disposing it: a container shown again keeps its FilePath, so
+        // nothing reloaded the preview and the disposed texture drew as a blank square.
+        var texture = Texture;
+        Texture = null;
+        texture?.Dispose();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+
+        if (Texture == null && !string.IsNullOrEmpty(FilePath))
+        {
+            RunLoadImage();
+        }
     }
 }
