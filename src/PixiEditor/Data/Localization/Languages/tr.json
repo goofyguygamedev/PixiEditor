@@ -10,7 +10,7 @@
   "MISC": "Çeşitli",
   "SHOW_STARTUP_WINDOW": "Başlangıç Penceresini Göster",
   "RECENT_FILE_LENGTH": "Son dosyalar listesi uzunluğu",
-  "RECENT_FILE_LENGTH_TOOLTIP": "Dosya > Son Kullanılanlar altında kaç belgenin gösterileceği. Varsayılan: 8",
+  "RECENT_FILE_LENGTH_TOOLTIP": "Dosya > Son Kullanılanlar altında kaç belgenin gösterileceği. Varsayılan: 99",
   "DEFAULT_NEW_SIZE": "Varsayılan yeni dosya boyutu",
   "WIDTH": "Genişlik",
   "HEIGHT": "Yükseklik",

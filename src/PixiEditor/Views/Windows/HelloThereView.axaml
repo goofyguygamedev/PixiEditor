@@ -116,6 +116,8 @@
                                 </Binding>
                             </TextBlock.IsVisible>
                         </TextBlock>
+                        <ScrollViewer MaxHeight="520" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
                         <ItemsControl ItemsSource="{Binding RecentlyOpened}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type dataHolders:RecentlyOpenedDocument}">
@@ -281,6 +283,7 @@
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                         </ItemsControl>
+                        </ScrollViewer>
                     </StackPanel>
 
                     <panels:AlignableWrapPanel Grid.Row="3" HorizontalContentAlignment="Center"

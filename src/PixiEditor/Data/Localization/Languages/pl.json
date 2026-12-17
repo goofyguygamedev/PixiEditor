@@ -10,7 +10,7 @@
   "MISC": "Inne",
   "SHOW_STARTUP_WINDOW": "Otwórz okno powitalne na starcie",
   "RECENT_FILE_LENGTH": "Ilość ostatnich plików",
-  "RECENT_FILE_LENGTH_TOOLTIP": "Ile plików jest wyświetlanych w menu Plik -> Ostatnie. Domyślnie 8",
+  "RECENT_FILE_LENGTH_TOOLTIP": "Ile plików jest wyświetlanych w menu Plik -> Ostatnie. Domyślnie 99",
   "DEFAULT_NEW_SIZE": "Domyslny rozmiar nowego obrazu",
   "WIDTH": "Szerokość",
   "HEIGHT": "Wysokość",

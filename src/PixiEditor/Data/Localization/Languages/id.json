@@ -10,7 +10,7 @@
   "MISC": "Lain-lain",
   "SHOW_STARTUP_WINDOW": "Tunjukkan Jendela Mulai",
   "RECENT_FILE_LENGTH": "Panjang daftar file terbaru",
-  "RECENT_FILE_LENGTH_TOOLTIP": "Berapa banyak dokumen yang ditunjukan di Berkas > Terbaru. Default: 8",
+  "RECENT_FILE_LENGTH_TOOLTIP": "Berapa banyak dokumen yang ditunjukan di Berkas > Terbaru. Default: 99",
   "DEFAULT_NEW_SIZE": "Bawahan ukuran file baru",
   "WIDTH": "Lebar",
   "HEIGHT": "Tinggi",

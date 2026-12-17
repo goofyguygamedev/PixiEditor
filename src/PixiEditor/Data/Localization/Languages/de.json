@@ -10,7 +10,7 @@
   "MISC": "Sonstige",
   "SHOW_STARTUP_WINDOW": "Startfenster beim Start öffnen",
   "RECENT_FILE_LENGTH": "Anzahl an gezeigten zuletzt geöffneten datein",
-  "RECENT_FILE_LENGTH_TOOLTIP": "Wie viele zuletzt geöffnete Dateien in der Datei > Zuletzt geöffnet liste angezeigt werden. Standard: 8",
+  "RECENT_FILE_LENGTH_TOOLTIP": "Wie viele zuletzt geöffnete Dateien in der Datei > Zuletzt geöffnet liste angezeigt werden. Standard: 99",
   "DEFAULT_NEW_SIZE": "Standardgröße neuer Datein",
   "WIDTH": "Breite",
   "HEIGHT": "Höhe",

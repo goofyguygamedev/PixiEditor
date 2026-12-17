@@ -58,7 +58,8 @@ public static class PixiEditorSettings
         public static LocalSetting<IEnumerable<string>> RecentlyOpened { get; } =
             LocalSetting.NonOwned<IEnumerable<string>>(PixiEditor, []);
 
-        public static SyncedSetting<int> MaxOpenedRecently { get; } = SyncedSetting.NonOwned(PixiEditor, 8);
+        public static SyncedSetting<int> MaxOpenedRecently { get; } =
+            SyncedSetting.NonOwned(PixiEditor, PreferencesConstants.MaxOpenedRecentlyDefault);
     }
 
     public static class StartupWindow

@@ -259,7 +259,7 @@
   "MISC": "Misc",
   "SHOW_STARTUP_WINDOW": "Show Startup Window",
   "RECENT_FILE_LENGTH": "Recent file list length",
-  "RECENT_FILE_LENGTH_TOOLTIP": "How many documents are shown under File > Recent. Default: 8",
+  "RECENT_FILE_LENGTH_TOOLTIP": "How many documents are kept in the recent files list (start screen and File > Recent). Default: 99",
   "DEFAULT_NEW_SIZE": "Default new file size",
   "WIDTH": "Width",
   "HEIGHT": "Height",

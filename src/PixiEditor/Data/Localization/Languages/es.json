@@ -10,7 +10,7 @@
   "MISC": "Misceláneo",
   "SHOW_STARTUP_WINDOW": "Mostrar ventana de bienvenida",
   "RECENT_FILE_LENGTH": "Longitud de la lista de archivos recientes",
-  "RECENT_FILE_LENGTH_TOOLTIP": "Cuántos documentos se muestran en Archivo > Recientes. Predeterminado: 8",
+  "RECENT_FILE_LENGTH_TOOLTIP": "Cuántos documentos se muestran en Archivo > Recientes. Predeterminado: 99",
   "DEFAULT_NEW_SIZE": "Tamaño de imagen predeterminado",
   "WIDTH": "Ancho",
   "HEIGHT": "Alto",

@@ -10,7 +10,7 @@
   "MISC": "Egyéb",
   "SHOW_STARTUP_WINDOW": "Indítási ablak megjelenítése",
   "RECENT_FILE_LENGTH": "Legutóbbi fájlok listájának hossza",
-  "RECENT_FILE_LENGTH_TOOLTIP": "Ezzel beállíthatod, hogy hány dokumentum jelenjen meg a Fájl > Legutóbbi menüpont alatt. Alapértelmezett: 8",
+  "RECENT_FILE_LENGTH_TOOLTIP": "Ezzel beállíthatod, hogy hány dokumentum jelenjen meg a Fájl > Legutóbbi menüpont alatt. Alapértelmezett: 99",
   "DEFAULT_NEW_SIZE": "Az új fájlok alapértelmezett méretei",
   "WIDTH": "Szélesség",
   "HEIGHT": "Magasság",

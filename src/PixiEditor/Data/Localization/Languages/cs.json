@@ -10,7 +10,7 @@
   "MISC": "Různé",
   "SHOW_STARTUP_WINDOW": "Ukazovat úvodní okno",
   "RECENT_FILE_LENGTH": "Délka seznamu posledních souborů",
-  "RECENT_FILE_LENGTH_TOOLTIP": "Kolik dokumentů se objeví pod \"File > Recent\". Normálně: 8",
+  "RECENT_FILE_LENGTH_TOOLTIP": "Kolik dokumentů se objeví pod \"File > Recent\". Normálně: 99",
   "DEFAULT_NEW_SIZE": "Standartní velikost nového souboru",
   "WIDTH": "Šířka",
   "HEIGHT": "Výška",

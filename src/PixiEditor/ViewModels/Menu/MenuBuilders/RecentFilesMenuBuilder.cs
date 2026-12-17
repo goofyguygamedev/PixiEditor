@@ -1,5 +1,6 @@
 ﻿using System.Windows.Input;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Styling;
@@ -11,6 +12,10 @@ namespace PixiEditor.ViewModels.Menu.MenuBuilders;
 
 internal class RecentFilesMenuBuilder : MenuItemBuilder
 {
+    // The submenu template already wraps its items in a ScrollViewer; capping the height makes a long
+    // recent files list scroll instead of filling the whole screen.
+    private const double MaxSubmenuHeight = 500;
+
     private readonly FileViewModel fileViewModel;
 
     public RecentFilesMenuBuilder(FileViewModel fileViewModel)
@@ -39,6 +44,13 @@ internal class RecentFilesMenuBuilder : MenuItemBuilder
             recentFilesMenuItem.Styles.Add(style);
             recentFilesMenuItem.IsEnabled = fileViewModel.HasRecent;
             recentFilesMenuItem.ItemTemplate = BuildItemTemplate();
+            recentFilesMenuItem.TemplateApplied += (_, e) =>
+            {
+                if (e.NameScope.Find<Popup>("PART_Popup")?.Child is Control popupContent)
+                {
+                    popupContent.MaxHeight = MaxSubmenuHeight;
+                }
+            };
 
             fileMenuItem!.Items.Add(recentFilesMenuItem);
         }

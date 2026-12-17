@@ -993,20 +993,29 @@ internal class FileViewModel : SubViewModel<ViewModelMain>
 
     private void UpdateMaxRecentlyOpened(int newAmount)
     {
-        if (newAmount >= RecentlyOpened.Count)
+        newAmount = Math.Max(0, newAmount);
+
+        // The stored list may hold paths the in-memory list skipped (files that were missing at startup),
+        // so trim the stored list too, not only what is shown.
+        var storedPaths = PixiEditorSettings.File.RecentlyOpened.Value?.ToList() ?? [];
+        bool storedNeedsTrim = storedPaths.Count > newAmount;
+
+        if (newAmount >= RecentlyOpened.Count && !storedNeedsTrim)
         {
             return;
         }
 
-        List<RecentlyOpenedDocument> recentlyOpenedDocuments =
-            new List<RecentlyOpenedDocument>(RecentlyOpened.Take(newAmount));
-
-        RecentlyOpened.Clear();
-
-        foreach (RecentlyOpenedDocument recent in recentlyOpenedDocuments)
+        while (RecentlyOpened.Count > newAmount)
         {
-            RecentlyOpened.Add(recent);
+            RecentlyOpened.RemoveAt(RecentlyOpened.Count - 1);
         }
+
+        if (storedNeedsTrim)
+        {
+            PixiEditorSettings.File.RecentlyOpened.Value = storedPaths.Take(newAmount).ToList();
+        }
+
+        HasRecent = RecentlyOpened.Count > 0;
     }
 
     private void TryReopenTempAutosavedFiles()

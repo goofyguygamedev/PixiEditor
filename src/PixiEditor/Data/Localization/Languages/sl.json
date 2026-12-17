@@ -10,7 +10,7 @@
   "MISC": "Razno",
   "SHOW_STARTUP_WINDOW": "Pokaži zagonsko okno",
   "RECENT_FILE_LENGTH": "Dolžina seznama nedavnih datotek",
-  "RECENT_FILE_LENGTH_TOOLTIP": "Koliko dokumentov je prikazanih pod Datoteka > Nedavno. Privzeto: 8",
+  "RECENT_FILE_LENGTH_TOOLTIP": "Koliko dokumentov je prikazanih pod Datoteka > Nedavno. Privzeto: 99",
   "DEFAULT_NEW_SIZE": "Privzeta velikost nove datoteke",
   "WIDTH": "Širina",
   "HEIGHT": "Višina",

@@ -10,7 +10,7 @@
   "MISC": "杂项",
   "SHOW_STARTUP_WINDOW": "显示启动窗口",
   "RECENT_FILE_LENGTH": "最近文件列表长度",
-  "RECENT_FILE_LENGTH_TOOLTIP": "文件>最近中的文件数量。默认值：8",
+  "RECENT_FILE_LENGTH_TOOLTIP": "文件>最近中的文件数量。默认值：99",
   "DEFAULT_NEW_SIZE": "新文件默认大小",
   "WIDTH": "宽度",
   "HEIGHT": "高度",

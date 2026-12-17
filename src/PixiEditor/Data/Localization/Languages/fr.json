@@ -10,7 +10,7 @@
   "MISC": "Divers",
   "SHOW_STARTUP_WINDOW": "Afficher la fenêtre de démarrage",
   "RECENT_FILE_LENGTH": "Nombre de fichiers récents listés",
-  "RECENT_FILE_LENGTH_TOOLTIP": "Nombre de documents affichés sous Fichier > Récents. Par défaut : 8",
+  "RECENT_FILE_LENGTH_TOOLTIP": "Nombre de documents affichés sous Fichier > Récents. Par défaut : 99",
   "DEFAULT_NEW_SIZE": "Taille par défaut d’un nouveau fichier",
   "WIDTH": "Largeur",
   "HEIGHT": "Hauteur",

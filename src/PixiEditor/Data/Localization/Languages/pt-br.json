@@ -10,7 +10,7 @@
   "MISC": "Diversos",
   "SHOW_STARTUP_WINDOW": "Mostrar janela de inicialização",
   "RECENT_FILE_LENGTH": "Número de arquivos recentes exibidos",
-  "RECENT_FILE_LENGTH_TOOLTIP": "Quantos documentos são exibidos em Arquivo > Recentes. Padrão: 8",
+  "RECENT_FILE_LENGTH_TOOLTIP": "Quantos documentos são exibidos em Arquivo > Recentes. Padrão: 99",
   "DEFAULT_NEW_SIZE": "Novo tamanho padrão de arquivo",
   "WIDTH": "Largura",
   "HEIGHT": "Altura",

@@ -10,7 +10,7 @@
   "MISC": "Varie",
   "SHOW_STARTUP_WINDOW": "Mostra la schermata iniziale",
   "RECENT_FILE_LENGTH": "Lunghezza elenco dei file recenti",
-  "RECENT_FILE_LENGTH_TOOLTIP": "Quanti documenti vengono visualizzati in File > Recenti. Predefinito: 8",
+  "RECENT_FILE_LENGTH_TOOLTIP": "Quanti documenti vengono visualizzati in File > Recenti. Predefinito: 99",
   "DEFAULT_NEW_SIZE": "Dimensione predefinita",
   "WIDTH": "Larghezza",
   "HEIGHT": "Altezza",
