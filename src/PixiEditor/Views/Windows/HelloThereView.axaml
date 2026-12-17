@@ -44,7 +44,7 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <Grid Grid.RowSpan="3" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Grid Grid.RowSpan="3" HorizontalAlignment="Right" VerticalAlignment="Center" ZIndex="1">
                         <CheckBox IsVisible="{Binding !NewsDisabled}" Cursor="Hand"
                                   Width="40" Height="40" IsChecked="{Binding NewsPanelCollapsed}">
                             <CheckBox.Styles>
