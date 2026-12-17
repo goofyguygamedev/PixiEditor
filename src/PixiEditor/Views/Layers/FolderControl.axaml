@@ -180,6 +180,9 @@
                 <MenuItem ui:Translator.Key="TO_SMART_LAYER"
                           Command="{xaml:Command PixiEditor.Layer.CreateNestedFromLayer, UseProvided=True}"
                           CommandParameter="{Binding $parent[UserControl].Folder.Id}" />
+                <MenuItem ui:Translator.Key="FOLDER_TO_IMAGE"
+                          Command="{xaml:Command PixiEditor.Layer.FolderToImage, UseProvided=True}"
+                          CommandParameter="{Binding $parent[UserControl].Folder.Id}" />
                 <Separator />
                 <MenuItem ui:Translator.Key="RESET_TRANSFORM"
                           Command="{xaml:Command PixiEditor.Layer.ResetTransformForSelected, UseProvided=True}"

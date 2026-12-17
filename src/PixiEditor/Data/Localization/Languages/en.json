@@ -1576,6 +1576,8 @@
   "LOCAL": "Local",
   "TOOL_CONFIG": "Tool Config",
   "TO_SMART_LAYER": "To Smart Layer",
+  "FOLDER_TO_IMAGE": "Folder to Image",
+  "FOLDER_TO_IMAGE_DESCRIPTIVE": "Open the folder flattened into one layer as a new image, leaving out hidden layers. The folder is not changed",
   "PLACE_ELEMENT": "Place Element",
   "PLACE_ELEMENT_DESCRIPTIVE": "Place an external image or document as a new layer",
   "FAILED_TO_PLACE_ELEMENT": "Failed to place element: {0}",

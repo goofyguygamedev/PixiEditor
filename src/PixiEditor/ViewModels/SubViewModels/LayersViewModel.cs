@@ -659,6 +659,29 @@ internal class LayersViewModel : SubViewModel<ViewModelMain>
         Owner.FileSubViewModel.OpenGeneratedDocument(atlas);
     }
 
+    /// <summary>
+    /// Opens what a folder looks like as a new image: everything in it flattened into one layer,
+    /// hidden layers left out, the same size as the document. The folder itself is not changed.
+    /// Without a folder id - from the command search - it uses the selected folder.
+    /// </summary>
+    [Command.Basic("PixiEditor.Layer.FolderToImage", "FOLDER_TO_IMAGE", "FOLDER_TO_IMAGE_DESCRIPTIVE",
+        CanExecute = "PixiEditor.HasDocument", Icon = PixiPerfectIcons.Image, AnalyticsTrack = true)]
+    public void FolderToImage(Guid folderId)
+    {
+        var doc = Owner.DocumentManagerSubViewModel.ActiveDocument;
+        if (doc is null)
+            return;
+
+        if (folderId == Guid.Empty && doc.SelectedStructureMember is IFolderHandler selected)
+            folderId = selected.Id;
+
+        DocumentViewModel? image = FolderImageRenderer.Render(doc, folderId);
+        if (image is null)
+            return;
+
+        Owner.FileSubViewModel.OpenGeneratedDocument(image);
+    }
+
     private readonly ConditionalWeakTable<IDocument, SoloView> soloViews = new();
 
     /// <summary>
