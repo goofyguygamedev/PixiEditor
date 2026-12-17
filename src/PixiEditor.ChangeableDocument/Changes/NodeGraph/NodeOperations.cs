@@ -74,6 +74,27 @@ public static class NodeOperations
         return node;
     }
 
+    /// <summary>
+    /// Finds the painter input of <paramref name="parent"/> that <paramref name="child"/> feeds into.
+    /// A folder has two painter inputs - Background (what is below the folder) and Content (what is
+    /// inside it) - so "the first painter input" lands a new member below the folder when the child
+    /// was the top member inside it. Falls back to <paramref name="fallback"/> when the child does
+    /// not feed the parent directly.
+    /// </summary>
+    public static InputProperty<Painter?>? GetPainterInputFedBy(Node parent, Node? child,
+        Func<InputProperty, bool> fallback)
+    {
+        if (child is not null)
+        {
+            var fedByChild = parent.InputProperties.FirstOrDefault(x =>
+                x.ValueType == typeof(Painter) && x.Connection?.Node == child) as InputProperty<Painter?>;
+            if (fedByChild is not null)
+                return fedByChild;
+        }
+
+        return parent.InputProperties.FirstOrDefault(fallback) as InputProperty<Painter?>;
+    }
+
     public static List<IChangeInfo> AppendMember(Node parent, Node toAppend,
         out Dictionary<Guid, VecD> originalPositions)
     {

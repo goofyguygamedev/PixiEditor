@@ -59,9 +59,11 @@ internal class DuplicateFolder_Change : Change
         FolderNode clone = (FolderNode)existingLayer.Clone();
         clone.Id = duplicateGuid;
 
-        InputProperty<Painter?> targetInput = parent.InputProperties.FirstOrDefault(x =>
+        // Above the original: the input it feeds, which for the top member of a folder is the
+        // folder's Content rather than its Background.
+        InputProperty<Painter?> targetInput = NodeOperations.GetPainterInputFedBy(parent, existingLayer, x =>
             x.ValueType == typeof(Painter) &&
-            x.Connection is { Node: StructureNode }) as InputProperty<Painter?>;
+            x.Connection is { Node: StructureNode });
 
         List<IChangeInfo> operations = new();
 

@@ -122,8 +122,8 @@ public class MoveAllLayersTests : FullPixiEditorTest
         Run(tracker,
             new CreateNode_Action(typeof(OutputNode), output, Guid.Empty),
             new ResizeCanvas_Action(new VecI(CanvasSize, CanvasSize), ResizeAnchor.TopLeft),
-            new CreateStructureMember_Action(output, first, typeof(ImageLayerNode)),
-            new CreateStructureMember_Action(output, second, typeof(ImageLayerNode)),
+            new CreateStructureMember_Action(output, first, typeof(ImageLayerNode), Guid.Empty),
+            new CreateStructureMember_Action(output, second, typeof(ImageLayerNode), Guid.Empty),
             new ChangeBoundary_Action());
 
         using VectorPath block = new();

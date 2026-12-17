@@ -74,7 +74,7 @@ public class MagicWandLiveToleranceTests : FullPixiEditorTest
         {
             layerToShow = Guid.NewGuid();
             Run(tracker,
-                new CreateStructureMember_Action(tracker.Document.NodeGraph.OutputNode!.Id, layerToShow, typeof(ImageLayerNode)),
+                new CreateStructureMember_Action(tracker.Document.NodeGraph.OutputNode!.Id, layerToShow, typeof(ImageLayerNode), Guid.Empty),
                 new FloodFill_Action(layerToShow, testPixel, Colors.Blue, false, 0f, FloodFillMode.Overlay, false, true, 0),
                 new ChangeBoundary_Action());
             expected = Colors.Blue;
@@ -197,7 +197,7 @@ public class MagicWandLiveToleranceTests : FullPixiEditorTest
         var (tracker, layer) = CanvasWithANearlyIdenticalBlock();
         Guid other = Guid.NewGuid();
         Run(tracker,
-            new CreateStructureMember_Action(tracker.Document.NodeGraph.OutputNode!.Id, other, typeof(ImageLayerNode)),
+            new CreateStructureMember_Action(tracker.Document.NodeGraph.OutputNode!.Id, other, typeof(ImageLayerNode), Guid.Empty),
             new FloodFill_Action(other, new VecI(0, 0), Colors.Blue, false, 0f, FloodFillMode.Overlay, false, true, 0),
             new ChangeBoundary_Action());
 
@@ -331,7 +331,7 @@ public class MagicWandLiveToleranceTests : FullPixiEditorTest
         Run(tracker,
             new CreateNode_Action(typeof(OutputNode), output, Guid.Empty),
             new ResizeCanvas_Action(new VecI(CanvasSize, CanvasSize), ResizeAnchor.TopLeft),
-            new CreateStructureMember_Action(output, layer, typeof(ImageLayerNode)),
+            new CreateStructureMember_Action(output, layer, typeof(ImageLayerNode), Guid.Empty),
             new ChangeBoundary_Action());
 
         Run(tracker,

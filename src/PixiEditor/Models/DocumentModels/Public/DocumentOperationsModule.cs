@@ -726,6 +726,10 @@ internal class DocumentOperationsModule : IDocumentOperations
             return;
 
         INodeHandler? parent = null;
+        // The member that feeds the parent: the merged layer goes right where it was. When that is
+        // the top member of a folder the parent is the folder, and the layer has to go into its
+        // Content - without this it went into the folder's Background, below and outside the folder.
+        INodeHandler? topMember = null;
 
         node.TraverseForwards(traversedNode =>
         {
@@ -735,6 +739,7 @@ internal class DocumentOperationsModule : IDocumentOperations
                 return Traverse.Exit;
             }
 
+            topMember = traversedNode;
             return Traverse.Further;
         });
 
@@ -753,7 +758,7 @@ internal class DocumentOperationsModule : IDocumentOperations
         bool allVectorNodes = members.All(x => Document.StructureHelper.Find(x) is IVectorLayerHandler);
         Type layerToCreate = allVectorNodes ? typeof(VectorLayerNode) : typeof(ImageLayerNode);
         Internals.ActionAccumulator.AddActions(
-            new CreateStructureMember_Action(parent.Id, newGuid, layerToCreate),
+            new CreateStructureMember_Action(parent.Id, newGuid, layerToCreate, topMember?.Id ?? Guid.Empty),
             new StructureMemberName_Action(newGuid, nameSource.NodeNameBindable),
             new CombineStructureMembersOnto_Action(members.ToHashSet(), newGuid));
         foreach (var member in members)

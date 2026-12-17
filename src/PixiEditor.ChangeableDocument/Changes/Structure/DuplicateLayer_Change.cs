@@ -36,9 +36,7 @@ internal class DuplicateLayer_Change : Change
             return false;
         }
 
-        var targetInput = parent.InputProperties.FirstOrDefault(x =>
-            x.ValueType == typeof(Painter) &&
-            x.Connection is { Node: StructureNode }) as InputProperty<Painter?>;
+        var targetInput = FindTargetInput(parent, layer);
 
         if (targetInput == null)
         {
@@ -58,9 +56,7 @@ internal class DuplicateLayer_Change : Change
         LayerNode clone = (LayerNode)existingLayer.Clone();
         clone.Id = duplicateGuid;
 
-        InputProperty<Painter?> targetInput = parent.InputProperties.FirstOrDefault(x =>
-            x.ValueType == typeof(Painter) &&
-            x.Connection is { Node: StructureNode }) as InputProperty<Painter?>;
+        InputProperty<Painter?> targetInput = FindTargetInput(parent, existingLayer);
 
         var previousConnection = targetInput?.Connection;
 
@@ -79,6 +75,13 @@ internal class DuplicateLayer_Change : Change
 
         return operations;
     }
+
+    // The duplicate goes right above the original, so it takes the input the original feeds. When
+    // the original is the top member of a folder that is the folder's Content, not its Background.
+    private static InputProperty<Painter?>? FindTargetInput(Node parent, Node layer) =>
+        NodeOperations.GetPainterInputFedBy(parent, layer, x =>
+            x.ValueType == typeof(Painter) &&
+            x.Connection is { Node: StructureNode });
 
     public override OneOf<None, IChangeInfo, List<IChangeInfo>> Revert(Document target)
     {

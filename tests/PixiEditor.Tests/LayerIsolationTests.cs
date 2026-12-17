@@ -42,8 +42,8 @@ public class LayerIsolationTests : FullPixiEditorTest
         Run(tracker,
             new CreateNode_Action(typeof(OutputNode), output, Guid.Empty),
             new ResizeCanvas_Action(new VecI(16), ResizeAnchor.TopLeft),
-            new CreateStructureMember_Action(output, bottom, typeof(ImageLayerNode)),
-            new CreateStructureMember_Action(output, top, typeof(ImageLayerNode)),
+            new CreateStructureMember_Action(output, bottom, typeof(ImageLayerNode), Guid.Empty),
+            new CreateStructureMember_Action(output, top, typeof(ImageLayerNode), Guid.Empty),
             new ChangeBoundary_Action());
         FillBlock(tracker, bottom, new RectD(1, 1, 4, 4), Green);
         FillBlock(tracker, bottom, new RectD(4, 4, 4, 8), Orange);
@@ -400,7 +400,7 @@ public class LayerIsolationTests : FullPixiEditorTest
         {
             Guid extraLayer = Guid.NewGuid();
             Run(tracker, new CreateStructureMember_Action(tracker.Document.NodeGraph.OutputNode!.Id,
-                extraLayer, typeof(ImageLayerNode)), new ChangeBoundary_Action());
+                extraLayer, typeof(ImageLayerNode), Guid.Empty), new ChangeBoundary_Action());
             FillBlock(tracker, extraLayer, new RectD(i + 1, 14, 1, 1), new Color((byte)(40 * i), 30, 70));
         }
         Run(tracker, new ClearSelection_Action(), new ChangeBoundary_Action());

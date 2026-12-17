@@ -277,7 +277,7 @@ public class BrushBlendPixelTests : FullPixiEditorTest
         Run(tracker,
             new CreateNode_Action(typeof(OutputNode), output, Guid.Empty),
             new ResizeCanvas_Action(new VecI(32, 32), ResizeAnchor.TopLeft),
-            new CreateStructureMember_Action(output, layer, typeof(ImageLayerNode)),
+            new CreateStructureMember_Action(output, layer, typeof(ImageLayerNode), Guid.Empty),
             new ChangeBoundary_Action());
 
         Run(tracker,

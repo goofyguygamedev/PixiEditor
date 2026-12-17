@@ -38,7 +38,7 @@ public class GradientAndOutlinePipelineTests : PixiEditorTest
         Run(tracker,
             new CreateNode_Action(typeof(OutputNode), output, Guid.Empty),
             new ResizeCanvas_Action(new VecI(CanvasSize, CanvasSize), ResizeAnchor.TopLeft),
-            new CreateStructureMember_Action(output, layer, typeof(ImageLayerNode)),
+            new CreateStructureMember_Action(output, layer, typeof(ImageLayerNode), Guid.Empty),
             new ChangeBoundary_Action());
 
         Select(tracker, new RectD(4, 4, 8, 8));
@@ -172,7 +172,7 @@ public class GradientAndOutlinePipelineTests : PixiEditorTest
         using var disposable = tracker;
         Guid neighbor = Guid.NewGuid();
         Run(tracker, new CreateStructureMember_Action(tracker.Document.NodeGraph.OutputNode!.Id,
-            neighbor, typeof(ImageLayerNode)), new ChangeBoundary_Action());
+            neighbor, typeof(ImageLayerNode), Guid.Empty), new ChangeBoundary_Action());
 
         Select(tracker, new RectD(12, 4, 4, 8));
         Run(tracker,

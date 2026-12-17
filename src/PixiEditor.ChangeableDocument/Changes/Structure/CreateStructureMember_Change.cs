@@ -14,15 +14,18 @@ internal class CreateStructureMember_Change : Change
 
     private Guid parentGuid;
     private Type structureMemberOfType;
+    private Guid aboveMember;
+    private string? targetInputName;
 
     private ConnectionsData? connectionsData;
     private Dictionary<Guid, VecD> originalPositions;
 
     [GenerateMakeChangeAction]
     public CreateStructureMember_Change(Guid parent, Guid newGuid,
-        Type ofType)
+        Type ofType, Guid aboveMember = default)
     {
         this.parentGuid = parent;
+        this.aboveMember = aboveMember;
         this.structureMemberOfType = ofType;
         newMemberGuid = newGuid;
     }
@@ -38,8 +41,7 @@ internal class CreateStructureMember_Change : Change
             return false;
         }
 
-        var painterInput = parent.InputProperties.FirstOrDefault(x =>
-            x.ValueType == typeof(Painter)) as InputProperty<Painter>;
+        var painterInput = FindTargetInput(target, parent);
 
         if (painterInput == null)
         {
@@ -60,14 +62,15 @@ internal class CreateStructureMember_Change : Change
 
         List<IChangeInfo> changes = new() { CreateChangeInfo(member) };
 
-        InputProperty<Painter> targetInput = parentNode.InputProperties.FirstOrDefault(x =>
-            x.ValueType == typeof(Painter)) as InputProperty<Painter>;
+        InputProperty<Painter> targetInput = FindTargetInput(document, parentNode);
 
         if (targetInput == null)
         {
             ignoreInUndo = true;
             return new None();
         }
+
+        targetInputName = targetInput.InternalPropertyName;
 
         var previouslyConnected = targetInput?.Connection;
 
@@ -91,6 +94,18 @@ internal class CreateStructureMember_Change : Change
         return changes;
     }
 
+    /// <summary>
+    /// The input the new member is put into. With <see cref="aboveMember"/> given it is the input that
+    /// member feeds, so the new one lands directly above it - for the top member of a folder that is
+    /// the folder's Content, where the first painter input would be its Background and the new member
+    /// would end up below the folder instead of inside it.
+    /// </summary>
+    private InputProperty<Painter>? FindTargetInput(Document document, Node parent)
+    {
+        Node? child = aboveMember != Guid.Empty && document.TryFindNode<Node>(aboveMember, out var found) ? found : null;
+        return NodeOperations.GetPainterInputFedBy(parent, child, x => x.ValueType == typeof(Painter));
+    }
+
     private IChangeInfo CreateChangeInfo(StructureNode member)
     {
         return member switch
@@ -105,8 +120,9 @@ internal class CreateStructureMember_Change : Change
     {
         var container = document.FindNodeOrThrow<Node>(parentGuid);
 
-        InputProperty<Painter> backgroundInput = container.InputProperties.FirstOrDefault(x =>
-            x.ValueType == typeof(Painter)) as InputProperty<Painter>;
+        InputProperty<Painter> backgroundInput =
+            (targetInputName is null ? null : container.GetInputProperty(targetInputName) as InputProperty<Painter>)
+            ?? FindTargetInput(document, container);
 
         StructureNode child = document.FindMemberOrThrow(newMemberGuid);
         var childBackgroundConnection = child.Background.Connection;

@@ -43,8 +43,8 @@ public class MergeUndoTests : FullPixiEditorTest
         Run(tracker,
             new CreateNode_Action(typeof(OutputNode), output, Guid.Empty),
             new ResizeCanvas_Action(new VecI(Size), ResizeAnchor.TopLeft),
-            new CreateStructureMember_Action(output, bottom, typeof(ImageLayerNode)),
-            new CreateStructureMember_Action(output, top, typeof(ImageLayerNode)),
+            new CreateStructureMember_Action(output, bottom, typeof(ImageLayerNode), Guid.Empty),
+            new CreateStructureMember_Action(output, top, typeof(ImageLayerNode), Guid.Empty),
             new ChangeBoundary_Action());
         FillBlock(tracker, bottom, new RectD(1, 1, 4, 4), Green);
         FillBlock(tracker, top, new RectD(9, 9, 4, 4), Orange);
@@ -78,7 +78,7 @@ public class MergeUndoTests : FullPixiEditorTest
     private static void MergeDown(DocumentChangeTracker tracker, Guid output, Guid top, Guid bottom, Guid merged)
     {
         Run(tracker,
-            new CreateStructureMember_Action(output, merged, typeof(ImageLayerNode)),
+            new CreateStructureMember_Action(output, merged, typeof(ImageLayerNode), Guid.Empty),
             new StructureMemberName_Action(merged, "Bottom"),
             new CombineStructureMembersOnto_Action(new HashSet<Guid> { top, bottom }, merged),
             new DeleteStructureMember_Action(top),
@@ -126,7 +126,7 @@ public class MergeUndoTests : FullPixiEditorTest
             new ResizeCanvas_Action(new VecI(Size), ResizeAnchor.TopLeft),
         };
         // Created bottom first, so each new member is inserted above the previous one.
-        actions.AddRange(layers.Select(l => new CreateStructureMember_Action(output, l, typeof(ImageLayerNode))));
+        actions.AddRange(layers.Select(l => new CreateStructureMember_Action(output, l, typeof(ImageLayerNode), Guid.Empty)));
         actions.Add(new ChangeBoundary_Action());
         Run(tracker, actions.ToArray());
         return (tracker, output, layers);
@@ -322,8 +322,8 @@ public class MergeUndoTests : FullPixiEditorTest
         Run(tracker,
             new CreateNode_Action(typeof(OutputNode), output, Guid.Empty),
             new ResizeCanvas_Action(new VecI(BigSize), ResizeAnchor.TopLeft),
-            new CreateStructureMember_Action(output, bottom, typeof(ImageLayerNode)),
-            new CreateStructureMember_Action(output, top, typeof(ImageLayerNode)),
+            new CreateStructureMember_Action(output, bottom, typeof(ImageLayerNode), Guid.Empty),
+            new CreateStructureMember_Action(output, top, typeof(ImageLayerNode), Guid.Empty),
             new ChangeBoundary_Action());
         return (tracker, output, top, bottom);
     }
@@ -488,13 +488,13 @@ public class MergeUndoTests : FullPixiEditorTest
             var expected = new[] { (top, Pixels(tracker.Document, top)), (bottom, Pixels(tracker.Document, bottom)) };
 
             Run(tracker,
-                new CreateStructureMember_Action(output, Guid.NewGuid(), typeof(ImageLayerNode)),
+                new CreateStructureMember_Action(output, Guid.NewGuid(), typeof(ImageLayerNode), Guid.Empty),
                 new ChangeBoundary_Action());
             Run(tracker, new Undo_Action());
 
             Guid merged = Guid.NewGuid();
             Run(tracker,
-                new CreateStructureMember_Action(output, merged, typeof(ImageLayerNode)),
+                new CreateStructureMember_Action(output, merged, typeof(ImageLayerNode), Guid.Empty),
                 new StructureMemberName_Action(merged, "Top"),
                 new CombineStructureMembersOnto_Action(new HashSet<Guid> { bottom, top }, merged),
                 new DeleteStructureMember_Action(bottom),
@@ -525,7 +525,7 @@ public class MergeUndoTests : FullPixiEditorTest
 
             Guid merged = Guid.NewGuid();
             Run(tracker,
-                new CreateStructureMember_Action(output, merged, typeof(ImageLayerNode)),
+                new CreateStructureMember_Action(output, merged, typeof(ImageLayerNode), Guid.Empty),
                 new StructureMemberName_Action(merged, "Merged"),
                 new CombineStructureMembersOnto_Action(layers.ToHashSet(), merged),
                 new DeleteStructureMember_Action(layers[2]),

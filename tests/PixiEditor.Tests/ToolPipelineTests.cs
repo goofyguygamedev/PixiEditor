@@ -45,7 +45,7 @@ public class ToolPipelineTests : FullPixiEditorTest
         Run(tracker,
             new CreateNode_Action(typeof(OutputNode), output, Guid.Empty),
             new ResizeCanvas_Action(new VecI(CanvasSize, CanvasSize), ResizeAnchor.TopLeft),
-            new CreateStructureMember_Action(output, layer, typeof(ImageLayerNode)),
+            new CreateStructureMember_Action(output, layer, typeof(ImageLayerNode), Guid.Empty),
             new ChangeBoundary_Action());
 
         using VectorPath block = new();

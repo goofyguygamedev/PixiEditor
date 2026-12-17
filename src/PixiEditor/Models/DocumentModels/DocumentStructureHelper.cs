@@ -60,7 +60,7 @@ internal class DocumentStructureHelper
             //put member on top
             internals.ActionAccumulator.AddActions(new CreateStructureMember_Action(
                 doc.NodeGraphHandler.OutputNode.Id,
-                guid, nodeType));
+                guid, nodeType, Guid.Empty));
             name ??= GetUniqueName(defaultName, doc.NodeGraphHandler.OutputNode);
             internals.ActionAccumulator.AddActions(new StructureMemberName_Action(guid, name));
             QueueSelectMember(guid);
@@ -74,7 +74,7 @@ internal class DocumentStructureHelper
             Guid guid = Guid.NewGuid();
             //put member inside folder on top
 
-            internals.ActionAccumulator.AddActions(new CreateStructureMember_Action(folder.Id, guid, nodeType));
+            internals.ActionAccumulator.AddActions(new CreateStructureMember_Action(folder.Id, guid, nodeType, Guid.Empty));
             name ??= GetUniqueName(defaultName, folder);
             internals.ActionAccumulator.AddActions(new StructureMemberName_Action(guid, name));
             QueueSelectMember(guid);
@@ -91,7 +91,7 @@ internal class DocumentStructureHelper
             if (parent is null)
                 parent = doc.NodeGraphHandler.OutputNode;
 
-            internals.ActionAccumulator.AddActions(new CreateStructureMember_Action(parent.Id, guid, nodeType));
+            internals.ActionAccumulator.AddActions(new CreateStructureMember_Action(parent.Id, guid, nodeType, layer.Id));
             name ??= GetUniqueName(defaultName, parent);
             internals.ActionAccumulator.AddActions(new StructureMemberName_Action(guid, name));
             QueueSelectMember(guid);
@@ -134,7 +134,7 @@ internal class DocumentStructureHelper
             parent = doc.NodeGraphHandler.OutputNode;
 
         internals.ActionAccumulator.AddActions(source,
-            new CreateStructureMember_Action(parent.Id, guid, structureMemberType));
+            new CreateStructureMember_Action(parent.Id, guid, structureMemberType, selectedMember?.Id ?? Guid.Empty));
         name ??= GetUniqueName(
             structureMemberType.IsAssignableTo(typeof(LayerNode))
                 ? new LocalizedString("NEW_LAYER")
