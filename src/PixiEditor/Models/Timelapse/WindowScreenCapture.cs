@@ -142,17 +142,18 @@ internal static class WindowScreenCapture
         byte[] bits, ref BitmapInfo info, int usage);
 
     /// <summary>
-    /// Captures <paramref name="windowHandle"/> as an encoded PNG, or returns false if there is
-    /// nothing capturable (no handle, minimized, zero-sized, or GDI refused).
+    /// Captures <paramref name="windowHandle"/> as raw BGRA pixels, or returns false if there is
+    /// nothing capturable (no handle, minimized, zero-sized, or GDI refused). They are left for the
+    /// caller to pass to <see cref="EncodePng"/>, which is slow and does not need this thread.
     /// </summary>
     /// <param name="maxLongEdge">
     /// Longest edge the captured frame may have; anything larger is scaled down. This is a storage
     /// limit, not a quality preference: a frame every quarter second at full desktop resolution is
     /// several megabytes each, which runs into gigabytes over a drawing session.
     /// </param>
-    public static bool TryCapture(IntPtr windowHandle, int maxLongEdge, out byte[] png, out VecI size)
+    public static bool TryCapture(IntPtr windowHandle, int maxLongEdge, out byte[] pixels, out VecI size)
     {
-        png = [];
+        pixels = [];
         size = default;
 
         if (windowHandle == IntPtr.Zero || IsIconic(windowHandle))
@@ -223,7 +224,7 @@ internal static class WindowScreenCapture
                 }
             }
 
-            byte[] pixels = new byte[width * height * 4];
+            pixels = new byte[width * height * 4];
             BitmapInfo info = new()
             {
                 bmiHeader = new BitmapInfoHeader
@@ -248,7 +249,6 @@ internal static class WindowScreenCapture
             for (int i = 3; i < pixels.Length; i += 4)
                 pixels[i] = 255;
 
-            png = EncodePng(pixels, width, height);
             size = new VecI(width, height);
             return true;
         }
@@ -267,7 +267,7 @@ internal static class WindowScreenCapture
         }
     }
 
-    private static byte[] EncodePng(byte[] bgra, int width, int height)
+    public static byte[] EncodePng(byte[] bgra, int width, int height)
     {
         using WriteableBitmap bitmap = new(
             new PixelSize(width, height), new Vector(96, 96), PixelFormats.Bgra8888, AlphaFormat.Opaque);

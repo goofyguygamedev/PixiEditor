@@ -147,6 +147,21 @@ public class BrushOutputNode : Node
         return new ValidatorResult(false, "Blender code must be a string.");
     }
 
+    // Under a stroke this runs for every dab. Asking whether the inputs changed hashes the whole
+    // outline of the shape, hundreds of points for a pixel circle, which costs many times what
+    // running does: there is nothing here but the content texture and the blender, and each already
+    // checks for itself whether it has to be made again.
+    protected override bool CacheChanged(RenderContext context) =>
+        context is BrushRenderContext || base.CacheChanged(context);
+
+    protected override void UpdateCache(RenderContext context)
+    {
+        if (context is not BrushRenderContext)
+        {
+            base.UpdateCache(context);
+        }
+    }
+
     protected override void OnExecute(RenderContext context)
     {
         if (Content.Value != null)

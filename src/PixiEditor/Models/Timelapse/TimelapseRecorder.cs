@@ -1,7 +1,9 @@
-﻿using System.IO;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -31,8 +33,8 @@ namespace PixiEditor.Models.Timelapse;
 /// <para>
 /// Every one of those actions is captured; none are dropped to keep the UI responsive. Cost is
 /// bounded at the other end instead: frames are captured at no more than
-/// <see cref="MaxCaptureLongEdge"/> on the long edge, and the PNG write is handed to a background
-/// queue so only the render and encode happen on the UI thread.
+/// <see cref="MaxCaptureLongEdge"/> on the long edge, and the PNG encode and write are handed to a
+/// background queue so only the render happens on the UI thread.
 /// </para>
 /// <para>
 /// A slow interval timer runs alongside as a safety net for frames the renderer was too busy to
@@ -75,8 +77,15 @@ internal class TimelapseRecorder
     private readonly HashSet<DocumentViewModel> attachedDocuments = new();
     private readonly HashSet<Guid> pendingCaptures = new();
 
+    /// <summary>
+    /// Frames allowed to wait for the encoder. Each holds its raw pixels, so a machine that cannot
+    /// keep up has to miss a frame - the sweep retries it - rather than fill memory with them.
+    /// </summary>
+    private const int MaxPendingFrames = 8;
+
     private readonly object writeLock = new();
     private Task writeChain = Task.CompletedTask;
+    private int pendingFrames;
 
     private DispatcherTimer? sweepTimer;
 
@@ -231,18 +240,8 @@ internal class TimelapseRecorder
             // A frame from the previous capture may still be queued for the old folder. Letting the
             // queue drain first keeps it from being written into a folder that is about to move, or
             // from recreating that folder afterwards with a single stray frame in it.
-            bool drained;
-            try
-            {
-                drained = FlushPendingWritesAsync().Wait(TimeSpan.FromSeconds(2));
-            }
-            catch (Exception)
-            {
-                drained = true; // A failed write has already been reported; it must not block this.
-            }
-
             // Wedged queue: stay where we are and try again on the next capture rather than stall.
-            if (!drained)
+            if (!WaitForPendingWrites())
                 return existing;
 
             try
@@ -366,7 +365,7 @@ internal class TimelapseRecorder
 
         bool midStroke = document.BlockingUpdateableChangeActive;
 
-        if (Options.Trigger == TimelapseCaptureTrigger.WhileDrawing && !midStroke)
+        if (!TimelapseThrottle.ShouldSweep(Options.Trigger, midStroke))
             return;
 
         // Mid-stroke frames have to bypass the change-id check. That id comes off the undo stack,
@@ -419,24 +418,28 @@ internal class TimelapseRecorder
 
     private bool TryCaptureFrame(DocumentViewModel document, TimelapseSession session)
     {
+        if (Volatile.Read(ref pendingFrames) >= MaxPendingFrames)
+            return false;
+
         try
         {
-            byte[] encoded;
+            Func<byte[]>? encode;
             VecI captureSize;
 
             if (Options.Source == TimelapseCaptureSource.WholeProgram)
             {
-                if (!TryCaptureWindow(out encoded, out captureSize))
+                if (!TryCaptureWindow(out encode, out captureSize))
                     return false;
             }
-            else if (!TryCaptureArtwork(document, out encoded, out captureSize))
+            else if (!TryCaptureArtwork(document, out encode, out captureSize))
             {
                 return false;
             }
 
-            // Encoding needs the rendered pixels, but the write does not, so a slow disk never
-            // shows up as a stutter between strokes.
-            QueueWrite(session.NextFramePath(), encoded);
+            // The PNG encode is most of what a frame costs - about 240ms of 300ms on a 1024x1536
+            // canvas - and needs neither the GPU nor the UI. Done here, it froze the editor at the
+            // end of every stroke.
+            QueueWrite(session.NextFramePath(), encode);
 
             session.OnFrameWritten(captureSize);
             return true;
@@ -464,9 +467,10 @@ internal class TimelapseRecorder
         return surface.DrawingSurface.Snapshot();
     }
 
-    private static bool TryCaptureArtwork(DocumentViewModel document, out byte[] encoded, out VecI size)
+    internal static bool TryCaptureArtwork(DocumentViewModel document,
+        [NotNullWhen(true)] out Func<byte[]>? encode, out VecI size)
     {
-        encoded = [];
+        encode = null;
         size = GetCaptureSize(document.SizeBindable);
 
         var maybeSurface = document.TryRenderWholeImage(
@@ -475,8 +479,10 @@ internal class TimelapseRecorder
         if (maybeSurface.IsT0)
             return false; // Renderer was busy; the sweep will pick this change up.
 
+        // A copy in ordinary memory rather than a GPU texture, so another thread may encode it.
         using Surface surface = maybeSurface.AsT1;
-        encoded = EncodePng(surface);
+        Image snapshot = surface.DrawingSurface.Snapshot();
+        encode = () => EncodePng(snapshot);
         return true;
     }
 
@@ -497,9 +503,9 @@ internal class TimelapseRecorder
     /// the next sweep records it as soon as they come back.
     /// </para>
     /// </remarks>
-    private static bool TryCaptureWindow(out byte[] encoded, out VecI size)
+    private static bool TryCaptureWindow([NotNullWhen(true)] out Func<byte[]>? encode, out VecI size)
     {
-        encoded = [];
+        encode = null;
         size = default;
 
         MainWindow? window = MainWindow.Current;
@@ -514,11 +520,19 @@ internal class TimelapseRecorder
                 return false;
 
             IntPtr handle = window.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-            if (WindowScreenCapture.TryCapture(handle, MaxCaptureLongEdge, out encoded, out size))
+            if (WindowScreenCapture.TryCapture(handle, MaxCaptureLongEdge, out byte[] pixels, out size))
+            {
+                VecI pixelSize = size;
+                encode = () => WindowScreenCapture.EncodePng(pixels, pixelSize.X, pixelSize.Y);
                 return true;
+            }
         }
 
-        return TryRenderWindowVisual(window, out encoded, out size);
+        if (!TryRenderWindowVisual(window, out byte[] encoded, out size))
+            return false;
+
+        encode = () => encoded;
+        return true;
     }
 
     /// <summary>
@@ -549,9 +563,10 @@ internal class TimelapseRecorder
         return true;
     }
 
-    private static byte[] EncodePng(Surface surface)
+    /// <summary>Encodes a captured frame and gives its pixels back.</summary>
+    private static byte[] EncodePng(Image snapshot)
     {
-        using Image snapshot = surface.DrawingSurface.Snapshot();
+        using Image owned = snapshot;
         using MemoryStream stream = new();
 
         // The encoded buffer is a native object too, and this runs once per captured frame.
@@ -561,11 +576,13 @@ internal class TimelapseRecorder
     }
 
     /// <summary>
-    /// Queues a frame to be written to disk. Writes are chained so they stay in capture order and
-    /// never run concurrently against the same folder.
+    /// Queues a frame to be encoded and written to disk. Writes are chained so they stay in capture
+    /// order and never run concurrently against the same folder.
     /// </summary>
-    private void QueueWrite(string path, byte[] data)
+    private void QueueWrite(string path, Func<byte[]> encode)
     {
+        Interlocked.Increment(ref pendingFrames);
+
         lock (writeLock)
         {
             writeChain = writeChain.ContinueWith(
@@ -573,6 +590,8 @@ internal class TimelapseRecorder
                 {
                     try
                     {
+                        byte[] data = encode();
+
                         // Created here rather than when the session is resolved, so merely opening a
                         // document does not litter the timelapse directory with empty folders.
                         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -582,8 +601,29 @@ internal class TimelapseRecorder
                     {
                         ReportCaptureFailure(e);
                     }
+                    finally
+                    {
+                        Interlocked.Decrement(ref pendingFrames);
+                    }
                 },
                 CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
+    }
+
+    /// <summary>
+    /// Blocks until queued frames are on disk, or for two seconds at most. Returns whether they
+    /// got there. For moments when a late write would be wrong or lost: the folder is about to
+    /// move or be emptied, or the program is about to exit.
+    /// </summary>
+    public bool WaitForPendingWrites()
+    {
+        try
+        {
+            return FlushPendingWritesAsync().Wait(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception)
+        {
+            return true; // A failed write has already been reported; it must not block this.
         }
     }
 

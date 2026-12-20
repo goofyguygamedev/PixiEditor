@@ -1,3 +1,4 @@
+using PixiEditor.Extensions.CommonApi.UserPreferences.Settings.PixiEditor;
 using PixiEditor.Models.Timelapse;
 using Xunit;
 
@@ -48,5 +49,21 @@ public class TimelapseThrottleTests
     {
         Assert.Equal(TimelapseThrottle.MinEveryNth, ViewModels.UserPreferences.Settings.TimelapseOptionsRange.MinEveryNth);
         Assert.Equal(TimelapseThrottle.MaxEveryNth, ViewModels.UserPreferences.Settings.TimelapseOptionsRange.MaxEveryNth);
+    }
+
+    [Fact]
+    public void TheSafetyNetLeavesAStrokeAlone()
+    {
+        // It used to force a frame every couple of seconds of a long stroke, each one a hitch
+        // under the pen, though recording finished actions promises one frame per stroke.
+        Assert.False(TimelapseThrottle.ShouldSweep(TimelapseCaptureTrigger.OnActionComplete, midStroke: true));
+        Assert.True(TimelapseThrottle.ShouldSweep(TimelapseCaptureTrigger.OnActionComplete, midStroke: false));
+    }
+
+    [Fact]
+    public void RecordingWhileDrawingOnlySweepsDuringAStroke()
+    {
+        Assert.True(TimelapseThrottle.ShouldSweep(TimelapseCaptureTrigger.WhileDrawing, midStroke: true));
+        Assert.False(TimelapseThrottle.ShouldSweep(TimelapseCaptureTrigger.WhileDrawing, midStroke: false));
     }
 }

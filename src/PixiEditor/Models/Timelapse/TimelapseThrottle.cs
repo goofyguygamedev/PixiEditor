@@ -42,4 +42,16 @@ internal static class TimelapseThrottle
     /// </param>
     public static bool ShouldCapture(int actionsSinceCapture, int everyNth) =>
         actionsSinceCapture >= Clamp(everyNth);
+
+    /// <summary>
+    /// Whether the recorder's timer should look for a frame now.
+    /// </summary>
+    /// <remarks>
+    /// The two triggers want opposite things from it. Recording while drawing, it is the capture
+    /// and only means something during a stroke. Recording finished actions, it is a safety net
+    /// between them: it used to take frames during a stroke as well, which hitched the pen every
+    /// couple of seconds for a frame that setting promises not to take.
+    /// </remarks>
+    public static bool ShouldSweep(TimelapseCaptureTrigger trigger, bool midStroke) =>
+        midStroke == (trigger == TimelapseCaptureTrigger.WhileDrawing);
 }

@@ -58,6 +58,15 @@ public class BrushEngine : IDisposable
     private Guid batchRequirementsNode;
     private VectorPath? brushShapeCache;
     private int cachedShapeHash;
+
+    /// <summary>The shape <see cref="brushShapeCache"/> was last checked against in this batch.</summary>
+    private ShapeVectorData? batchShape;
+
+    /// <summary>
+    /// How many times a brush shape's outline has been hashed to check the cached path. One per
+    /// batch of dabs is right for a brush whose shape does not change along the stroke.
+    /// </summary>
+    internal int ShapeHashChecks { get; private set; }
     Texture? startingSampleTexture = null;
     Texture? startingFullTexture = null;
 
@@ -81,6 +90,7 @@ public class BrushEngine : IDisposable
         lastPos = VecD.Zero;
         lastPressure = 1.0;
         cachedShapeHash = 0;
+        batchShape = null;
         batchRequirements = null;
         brushShapeCache?.Dispose();
         startPos = VecD.Zero;
@@ -270,6 +280,7 @@ public class BrushEngine : IDisposable
     {
         // One check of the graph per batch of dabs rather than one per dab; see GetRequirements.
         batchRequirements = null;
+        batchShape = null;
 
         float strokeWidth = brushData.StrokeWidth;
         float spacing = brushNode.Spacing.Value / 100f;
@@ -369,6 +380,9 @@ public class BrushEngine : IDisposable
             return brushNode;
         }
 
+        // A lone dab is a batch of its own: the shape may have been edited in place since the last one.
+        batchShape = null;
+
         if (brushNode.AlwaysClear.Value)
         {
             target?.DiscardChanges();
@@ -430,7 +444,15 @@ public class BrushEngine : IDisposable
         Texture? targetSampleUnderRect = null;
         Texture? latestFullTexture = null;
 
-        if (rect is { Width: > 0, Height: > 0 } && target != null)
+        // The canvas is sampled under the dab's own outline, which is not known until the shape has
+        // been evaluated. Sampling under the whole stroke width first is only for a shape that is
+        // itself made from the sample; for any other it was a second composite of the canvas per dab,
+        // thrown away unread.
+        bool resamplesUnderShape = target != null &&
+                                   (requiresLatestSampleTexture || requiresTargetSampleTexture) &&
+                                   brushNode.VectorShape.Value != null;
+
+        void SampleUnderRect()
         {
             requiresLatestSampleTexture |= requiresTargetSampleTexture && brushNode.AllowSampleStacking.Value;
             RectI targetRect = (RectI)rect.Round().Inflate(brushNode.TargetOversample.Value);
@@ -453,6 +475,12 @@ public class BrushEngine : IDisposable
                 targetSampleUnderRect =
                     UpdateSurfaceUnderRect(TargetStampCacheId, target, targetRect, colorSpace, false);
             }
+        }
+
+        bool canSample = rect is { Width: > 0, Height: > 0 } && target != null;
+        if (canSample && (!resamplesUnderShape || requirements.ShapeUsesSample))
+        {
+            SampleUnderRect();
         }
 
         if (target != null && startingRect is { Width: > 0, Height: > 0 } && startingSampleTexture == null)
@@ -508,9 +536,14 @@ public class BrushEngine : IDisposable
             return;
         }
 
-        if ((requiresLatestSampleTexture || requiresTargetSampleTexture) && brushNode.VectorShape.Value != null)
+        if (resamplesUnderShape)
         {
-            brushData.BrushGraph.Execute(brushNode, context);
+            // Only what the shape is made from: running the whole graph here ran every blur, filter
+            // and shader of the brush twice a dab, the first time for nothing.
+            if (requirements.ShapeNodes.Length > 0)
+            {
+                brushData.BrushGraph.Execute(requirements.ShapeNodes, context);
+            }
 
             TryUpdateShapeCache(brushNode.VectorShape?.Value);
 
@@ -539,6 +572,12 @@ public class BrushEngine : IDisposable
                 context.LatestSampledTexture = latestSampleUnderRect;
                 context.RenderOutputSize = ((RectI)shape.TightBounds.Round()).Size;
                 context.GraphCacheId = nextRenderId + 1;
+            }
+            else if (canSample && !requirements.ShapeUsesSample)
+            {
+                SampleUnderRect();
+                context.TargetSampleTexture = targetSampleUnderRect;
+                context.LatestSampledTexture = latestSampleUnderRect;
             }
         }
 
@@ -577,18 +616,30 @@ public class BrushEngine : IDisposable
         if (vectorShape == null)
         {
             cachedShapeHash = 0;
+            batchShape = null;
             brushShapeCache?.Dispose();
             brushShapeCache = null;
             return;
         }
 
-        if (vectorShape.GetCacheHash() != cachedShapeHash)
+        // Nodes hand out a new shape when theirs changes rather than editing the old one, so the same
+        // object within a batch is the same outline. Hashing walks every point of it: for a 60px
+        // pixel circle that was the most expensive part of a dab, paid once per pixel travelled.
+        if (ReferenceEquals(vectorShape, batchShape))
+        {
+            return;
+        }
+
+        ShapeHashChecks++;
+        int hash = vectorShape.GetCacheHash();
+        if (hash != cachedShapeHash)
         {
             brushShapeCache?.Dispose();
-            var shape = vectorShape.ToPath(true);
-            brushShapeCache = shape;
-            cachedShapeHash = vectorShape.GetCacheHash();
+            brushShapeCache = vectorShape.ToPath(true);
+            cachedShapeHash = hash;
         }
+
+        batchShape = vectorShape;
     }
 
     private void PaintBrush(ChunkyImage target, BrushData brushData, VecD point, BrushOutputNode brushNode,
@@ -803,8 +854,7 @@ public class BrushEngine : IDisposable
 
         if (sampleLatest)
         {
-            target.DrawMostUpToDateRegionOn((RectD)rect, ChunkResolution.Full, surfaceUnderRect.DrawingSurface.Canvas,
-                VecI.Zero);
+            target.DrawMostUpToDateRegionOnEmpty(rect, surfaceUnderRect);
         }
         else
         {
@@ -881,12 +931,48 @@ public class BrushEngine : IDisposable
             Uses(n => n.StartingSampleTexture.Connections),
             Uses(n => n.TargetFullTexture.Connections),
             Uses(n => n.LatestFullTexture.Connections),
-            Uses(n => n.StartingFullTexture.Connections));
+            Uses(n => n.StartingFullTexture.Connections),
+            FindShapeNodes(node, out bool shapeUsesSample),
+            shapeUsesSample);
 
         graphRequirements[node.Id] = requirements;
         batchRequirements = requirements;
         batchRequirementsNode = node.Id;
         return requirements;
+    }
+
+    /// <summary>
+    /// The nodes a dab's outline is worked out from, and whether any of them reads the canvas.
+    /// </summary>
+    private static IReadOnlyNode[] FindShapeNodes(BrushOutputNode node, out bool usesSample)
+    {
+        IInputProperty[] shapeInputs =
+        [
+            node.VectorShape, node.Pressure, node.AutoPosition, node.FitToStrokeSize, node.SnapToPixels,
+            node.TargetOversample, node.AllowSampleStacking
+        ];
+
+        IReadOnlyNode[] roots = shapeInputs.Where(x => x.Connection != null)
+            .Select(x => x.Connection!.Node).Distinct().ToArray();
+
+        HashSet<IReadOnlyNode> all = [];
+        foreach (IReadOnlyNode root in roots)
+        {
+            root.TraverseBackwards(x =>
+            {
+                all.Add(x);
+                return true;
+            });
+        }
+
+        // Anything the stroke info node hands out about the sample counts, its size included. What is
+        // read straight from the node into the shape inputs counts too.
+        IEnumerable<IInputProperty> readers = all.SelectMany(x => x.InputProperties).Concat(shapeInputs);
+        usesSample = readers.Any(x => x.Connection is { Node: StrokeInfoNode info } from &&
+                                      (ReferenceEquals(from, info.TargetSampleTexture) ||
+                                       ReferenceEquals(from, info.LatestSampleTexture) ||
+                                       ReferenceEquals(from, info.ComputedSampleSize)));
+        return roots;
     }
 
     public VectorPath? EvaluateShape(VecD point, BrushData brushData)

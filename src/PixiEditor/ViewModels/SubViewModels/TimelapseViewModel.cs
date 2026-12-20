@@ -100,6 +100,9 @@ internal class TimelapseViewModel : SubViewModel<ViewModelMain>
         }
 
         WatchSettings();
+
+        // Frames are encoded in the background, so the last stroke's may still be on its way.
+        owner.OnClose += () => recorder.WaitForPendingWrites();
     }
 
     /// <summary>
@@ -261,6 +264,8 @@ internal class TimelapseViewModel : SubViewModel<ViewModelMain>
         if (document is null)
             return;
 
+        // A frame still being encoded would otherwise turn up in the folder after it was emptied.
+        recorder.WaitForPendingWrites();
         recorder.GetOrCreateSession(document).DeleteFrames();
         OnPropertyChanged(nameof(CurrentFrameCount));
         RefreshCommandStates();

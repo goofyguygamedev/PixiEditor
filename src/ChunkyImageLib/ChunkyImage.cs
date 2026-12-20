@@ -108,6 +108,12 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
     public double? HorizontalSymmetry => horizontalSymmetryAxis;
     public double? VerticalSymmetry => verticalSymmetryAxis;
     private readonly List<(IOperation operation, AffectedArea affectedArea)> queuedOperations = new();
+
+    /// <summary>
+    /// Hash of everything queued, kept as it is queued. The cache hash is asked for several times a
+    /// render, and going through a whole stroke's dabs for it each time slowed long strokes down.
+    /// </summary>
+    private int queuedOperationsHash;
     private readonly List<ChunkyImage> activeClips = new();
     private BlendMode blendMode = BlendMode.Src;
 
@@ -762,6 +768,67 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
         }
     }
 
+    /// <summary>
+    /// Draws the most up to date version of a region onto a texture that has nothing on it yet.
+    /// </summary>
+    /// <remarks>
+    /// Gives what <see cref="IReadOnlyChunkyImageEx.DrawMostUpToDateRegionOn"/> gives. That one mixes
+    /// the stroke into the layer on a new chunk and draws the chunk, which for a brush sampling the
+    /// ten pixels under it, once per dab, was a 256px texture created and thrown away each time. On an
+    /// empty target the mix can be made in place, and only inside the region.
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">This image is disposed</exception>
+    public void DrawMostUpToDateRegionOnEmpty(RectI region, Texture target)
+    {
+        lock (lockObject)
+        {
+            ThrowIfDisposed();
+
+            // Clamping alpha works on whole chunks, and mixing has to happen in the image's own space.
+            if (lockTransparency || !ProcessingColorSpace.Equals(target.ColorSpace))
+            {
+                this.DrawMostUpToDateRegionOn((RectD)region, ChunkResolution.Full, target.DrawingSurface.Canvas,
+                    VecD.Zero);
+                return;
+            }
+
+            using var ctx = DrawingBackendApi.Current.RenderingDispatcher.EnsureContext();
+            Canvas canvas = target.DrawingSurface.Canvas;
+            int count = canvas.Save();
+            canvas.ClipRect(new RectD(VecD.Zero, region.Size));
+
+            VecI first = OperationHelper.GetChunkPos(region.TopLeft, FullChunkSize);
+            VecI last = OperationHelper.GetChunkPos(region.BottomRight, FullChunkSize);
+            for (int y = first.Y; y <= last.Y; y++)
+            {
+                for (int x = first.X; x <= last.X; x++)
+                {
+                    VecI chunkPos = new(x, y);
+                    VecI offset = (chunkPos * FullChunkSize) - region.Pos;
+
+                    Chunk? latest = GetLatestChunk(chunkPos, ChunkResolution.Full);
+                    bool deleted = latestChunksData[ChunkResolution.Full].TryGetValue(chunkPos, out var data) &&
+                                   data.IsDeleted;
+                    Chunk? committed = GetCommittedChunk(chunkPos, ChunkResolution.Full);
+                    bool mixes = MixesLatestWithCommitted || (blendMode != BlendMode.Src && committed is not null);
+                    if (latest is null || deleted || !mixes)
+                    {
+                        DrawMostUpToDateChunkOn(chunkPos, ChunkResolution.Full, canvas, offset);
+                        continue;
+                    }
+
+                    int chunkCount = canvas.Save();
+                    canvas.ClipRect(new RectD(offset, new VecD(FullChunkSize)));
+                    canvas.Translate(offset.X, offset.Y);
+                    DrawCommittedThenLatest(canvas, committed?.Surface.DrawingSurface, latest.Surface.DrawingSurface);
+                    canvas.RestoreToCount(chunkCount);
+                }
+            }
+
+            canvas.RestoreToCount(count);
+        }
+    }
+
     /// <exception cref="ObjectDisposedException">This image is disposed</exception>
     public bool LatestOrCommittedChunkExists(VecI chunkPos)
     {
@@ -1323,6 +1390,7 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
     private void EnqueueOperation(IOperation operation, AffectedArea area)
     {
         queuedOperations.Add((operation, area));
+        queuedOperationsHash = HashCode.Combine(queuedOperationsHash, area.GlobalArea, operation);
     }
 
     /// <exception cref="ObjectDisposedException">This image is disposed</exception>
@@ -1336,6 +1404,7 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
             foreach (var operation in queuedOperations)
                 operation.operation.Dispose();
             queuedOperations.Clear();
+            queuedOperationsHash = 0;
 
             //clear additional state
             activeClips.Clear();
@@ -1378,6 +1447,7 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
             foreach (var operation in queuedOperations)
                 operation.operation.Dispose();
             queuedOperations.Clear();
+            queuedOperationsHash = 0;
 
             //clear additional state
             activeClips.Clear();
@@ -1424,6 +1494,7 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
             CommitLatestChunks();
             CommittedSize = LatestSize;
             queuedOperations.Clear();
+            queuedOperationsHash = 0;
             activeClips.Clear();
             blendMode = BlendMode.Src;
             ResetOpacity();
@@ -1673,7 +1744,8 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
     /// </summary>
     private void MaybeCreateAndProcessQueueForChunk(VecI chunkPos, ChunkResolution resolution)
     {
-        if (!latestChunksData[resolution].TryGetValue(chunkPos, out LatestChunkData chunkData))
+        bool alreadyStarted = latestChunksData[resolution].TryGetValue(chunkPos, out LatestChunkData chunkData);
+        if (!alreadyStarted)
             chunkData = new()
             {
                 QueueProgress = 0, IsDeleted = !committedChunks[ChunkResolution.Full].ContainsKey(chunkPos)
@@ -1686,7 +1758,9 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
 
         bool initialized = false;
 
-        for (int i = 0; i < queuedOperations.Count; i++)
+        // Picks up where this chunk left off. Starting over each time meant every update of a stroke
+        // looked through every dab laid so far, so a stroke got slower the longer it was held.
+        for (int i = chunkData.QueueProgress; i < queuedOperations.Count; i++)
         {
             var (operation, affArea) = queuedOperations[i];
             if (!affArea.Chunks.Contains(chunkPos))
@@ -1699,9 +1773,8 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
                 combinedRasterClips = CombineRasterClipsForChunk(chunkPos, resolution);
             }
 
-            if (chunkData.QueueProgress <= i)
-                chunkData.IsDeleted = ApplyOperationToChunk(operation, affArea, combinedRasterClips, targetChunk!,
-                    chunkPos, resolution, chunkData);
+            chunkData.IsDeleted = ApplyOperationToChunk(operation, affArea, combinedRasterClips, targetChunk!,
+                chunkPos, resolution, chunkData);
         }
 
         if (initialized)
@@ -1712,7 +1785,12 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
                 var committed = GetCommittedChunk(chunkPos, resolution);
                 OperationHelper.ClampAlpha(targetChunk!.Surface, committed!.Surface);
             }
+        }
 
+        // A chunk none of the new operations touched is up to date all the same, and committing
+        // checks that it says so.
+        if (initialized || alreadyStarted)
+        {
             chunkData.QueueProgress = queuedOperations.Count;
             latestChunksData[resolution][chunkPos] = chunkData;
         }
@@ -2053,11 +2131,7 @@ public class ChunkyImage : IReadOnlyChunkyImage, IDisposable, ICloneable, ICache
         hash.Add(queuedOperations.Count);
         hash.Add(operationCounter);
 
-        foreach (var queuedOperation in queuedOperations)
-        {
-            hash.Add(queuedOperation.affectedArea.GlobalArea?.GetHashCode() ?? 0);
-            hash.Add(queuedOperation.operation.GetHashCode());
-        }
+        hash.Add(queuedOperationsHash);
 
         hash.Add(activeClips.Count);
         hash.Add((int)blendMode);

@@ -46,6 +46,13 @@ public class NestedDocumentNode : LayerNode, IInputDependentOutputs, ITransforma
 
     private ExposeValueNode[]? cachedExposeNodes;
     private BrushOutputNode[]? brushOutputNodes;
+
+    /// <summary>
+    /// The brush output input behind each of this node's outputs. Matched by name once per document:
+    /// doing it on every run built hundreds of strings, twice for every dab of a brush that takes its
+    /// shape from a nested document.
+    /// </summary>
+    private readonly Dictionary<(string Name, Type Type), IInputProperty> brushOutputSources = new();
     private IReadOnlyNode[] toExecute;
 
     private bool instanceSupportsIterativeRendering;
@@ -86,6 +93,7 @@ public class NestedDocumentNode : LayerNode, IInputDependentOutputs, ITransforma
             ClearOutputProperties();
             ClearInputProperties();
             cachedExposeNodes = null;
+            brushOutputSources.Clear();
             instanceSupportsIterativeRendering = true;
             return;
         }
@@ -95,6 +103,16 @@ public class NestedDocumentNode : LayerNode, IInputDependentOutputs, ITransforma
 
         brushOutputNodes = document.DocumentInstance.NodeGraph.AllNodes
             .OfType<BrushOutputNode>().ToArray();
+
+        brushOutputSources.Clear();
+        foreach (var brushOutput in brushOutputNodes)
+        {
+            foreach (var prop in brushOutput.InputProperties)
+            {
+                brushOutputSources.TryAdd(
+                    ($"{brushOutput.BrushName}_{prop.InternalPropertyName}", prop.ValueType), prop);
+            }
+        }
 
         toExecute = cachedExposeNodes.Concat<IReadOnlyNode>(brushOutputNodes).Concat([document.DocumentInstance?.NodeGraph.OutputNode])
             .ToArray();
@@ -273,19 +291,10 @@ public class NestedDocumentNode : LayerNode, IInputDependentOutputs, ITransforma
 
                 if (correspondingExposeNode is null)
                 {
-                    var correspondingBrushNode = brushOutputNodes?
-                        .FirstOrDefault(brushOutput => brushOutput.InputProperties
-                            .Any(prop =>
-                                $"{brushOutput.BrushName}_{prop.InternalPropertyName}" == output.InternalPropertyName &&
-                                prop.ValueType == output.ValueType));
-                    if (correspondingBrushNode is not null)
+                    if (brushOutputSources.TryGetValue((output.InternalPropertyName, output.ValueType),
+                            out var source))
                     {
-                        var correspondingProp = correspondingBrushNode.InputProperties
-                            .First(prop =>
-                                $"{correspondingBrushNode.BrushName}_{prop.InternalPropertyName}" ==
-                                output.InternalPropertyName &&
-                                prop.ValueType == output.ValueType);
-                        output.Value = correspondingProp.Value;
+                        output.Value = source.Value;
                     }
 
                     continue;

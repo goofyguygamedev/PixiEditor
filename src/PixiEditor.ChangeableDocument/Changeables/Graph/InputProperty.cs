@@ -157,19 +157,22 @@ public class InputProperty : IInputProperty
                 return true;
             }
 
-            if (Value is ICacheable cacheable)
+            // Read once. A connected value is worked out on every read, and behind it there can be a
+            // whole chain of math nodes; asking up to six times cost a brush that much per dab.
+            object? value = Value;
+            if (value is ICacheable cacheable)
             {
                 return cacheable.GetCacheHash() != _lastExecuteHash;
             }
 
-            if (Value is null)
+            if (value is null)
             {
                 return _lastExecuteHash != 0;
             }
 
-            if (Value.GetType().IsValueType || Value.GetType() == typeof(string))
+            if (value.GetType().IsValueType || value is string)
             {
-                return Value.GetHashCode() != _lastExecuteHash;
+                return value.GetHashCode() != _lastExecuteHash;
             }
 
             return true;
@@ -192,17 +195,18 @@ public class InputProperty : IInputProperty
 
     internal virtual void UpdateCache()
     {
-        if (Value is null)
+        object? value = Value;
+        if (value is null)
         {
             _lastExecuteHash = 0;
         }
-        else if (Value is ICacheable cacheable)
+        else if (value is ICacheable cacheable)
         {
             _lastExecuteHash = cacheable.GetCacheHash();
         }
         else
         {
-            _lastExecuteHash = Value.GetHashCode();
+            _lastExecuteHash = value.GetHashCode();
         }
 
         lastConnectionHash = Connection?.GetHashCode() ?? -1;
@@ -237,11 +241,12 @@ public class InputProperty : IInputProperty
         HashCode hash = new();
         hash.Add(InternalPropertyName);
         hash.Add(ValueType);
-        if (Value is ICacheable cacheable)
+        object? value = Value;
+        if (value is ICacheable cacheable)
         {
             hash.Add(cacheable.GetCacheHash());
         }
-        else if (Value is Delegate func && Connection == null)
+        else if (value is Delegate func && Connection == null)
         {
             try
             {
@@ -255,7 +260,7 @@ public class InputProperty : IInputProperty
         }
         else
         {
-            hash.Add(Value?.GetHashCode() ?? 0);
+            hash.Add(value?.GetHashCode() ?? 0);
         }
 
         hash.Add(Connection?.GetCacheHash() ?? 0);

@@ -21,7 +21,6 @@ public class DocumentChangeTracker : IDisposable
     public bool HasActiveUpdateableChange => activeUpdateableChange is not null;
 
     private Queue<(ActionSource, IAction)> queue = new();
-    private DateTime? carryOverTime;
 
     public event Func<List<(ActionSource, IAction)>, List<IChangeInfo?>, Task> WorkCompleted;
 
@@ -520,7 +519,11 @@ public class DocumentChangeTracker : IDisposable
         List<(ActionSource, IAction)> executed = new();
         List<IChangeInfo> changeInfos = new List<IChangeInfo>();
 
-        BudgetedCall budgetCall = new BudgetedCall(carryOverTime ?? (DateTime.Now + budget));
+        // Always a fresh deadline. A pass that overran used to leave the next one a deadline that had
+        // already gone by, so from then on each pass laid a single dab and paid for a whole render:
+        // a fast stroke fell thousands of dabs behind the cursor, and all of them were then laid in
+        // one freeze when the pen was lifted.
+        BudgetedCall budgetCall = new BudgetedCall(DateTime.Now + budget);
         using var _ = DrawingBackendApi.Current.RenderingDispatcher.EnsureContext();
         while (queue.Count > 0)
         {
@@ -531,7 +534,6 @@ public class DocumentChangeTracker : IDisposable
             // Uncomment below to enable catch-up work even if no user actions are enabled. Unfortunately this at the moment kills performance for some reason
             if (sw.Elapsed > budget || unfinishedWorkAction != null)
             {
-                carryOverTime = DateTime.Now;
                 if(executed.Count > 0)
                     WorkCompleted?.Invoke(executed, changeInfos);
 
@@ -545,7 +547,6 @@ public class DocumentChangeTracker : IDisposable
         }
 
         unfinishedWorkAction = null;
-        carryOverTime = null;
         return true;
     }
 

@@ -156,13 +156,28 @@ internal class ActionAccumulator
 
     IDisposable? queuedProcessDisposable = null;
 
+    private static readonly TimeSpan WorkBudget = TimeSpan.FromMilliseconds(4);
+
+    /// <summary>
+    /// What a pass gets while there is work left over from the one before. Every pass ends in a
+    /// render that costs more than <see cref="WorkBudget"/>, so a stroke that has fallen behind the
+    /// cursor needs a larger share of the frame to catch up with it.
+    /// </summary>
+    private static readonly TimeSpan CatchUpBudget = TimeSpan.FromMilliseconds(12);
+
+    private bool catchingUp;
+
     private void QueueProcess()
     {
         Dispatcher.UIThread.Post(() =>
         {
             if (!internals.Tracker.IsRunning)
             {
-                if (!internals.Tracker.ProcessFor(TimeSpan.FromMilliseconds(4), out var unfinishedWorkAction))
+                bool finished = internals.Tracker.ProcessFor(
+                    catchingUp ? CatchUpBudget : WorkBudget, out var unfinishedWorkAction);
+                catchingUp = unfinishedWorkAction != null;
+
+                if (!finished)
                 {
                     QueueProcess();
                     if (unfinishedWorkAction != null && queuedProcessDisposable == null)

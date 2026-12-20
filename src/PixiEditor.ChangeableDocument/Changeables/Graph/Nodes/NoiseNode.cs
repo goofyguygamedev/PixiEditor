@@ -13,7 +13,6 @@ public class NoiseNode : RenderNode
     private double previousSeed = double.NaN;
     private NoiseType previousNoiseType = Nodes.NoiseType.FractalPerlin;
     private int previousOctaves = -1;
-    private VecD previousOffset = new VecD(0d, 0d);
     private VoronoiFeature previousVoronoiFeature = Nodes.VoronoiFeature.F1;
     private double previousRandomness = double.NaN;
     private double previousAngleOffset = double.NaN;
@@ -67,7 +66,6 @@ public class NoiseNode : RenderNode
             || previousSeed != Seed.Value
             || previousOctaves != Octaves.Value
             || previousNoiseType != NoiseType.Value
-            || previousOffset != Offset.Value
             || previousVoronoiFeature != VoronoiFeature.Value
             || Math.Abs(previousRandomness - Randomness.Value) > 0.000001
             || Math.Abs(previousAngleOffset - AngleOffset.Value) > 0.000001
@@ -129,6 +127,10 @@ public class NoiseNode : RenderNode
 
         paint.Shader = shader;
         paint.ColorFilter = grayscaleFilter;
+
+        // The shader was just swapped without recording what it was made from, so OnPaint must not
+        // mistake it for the one it remembers.
+        previousScale = double.NaN;
 
         RenderNoise(renderOn.Canvas);
     }

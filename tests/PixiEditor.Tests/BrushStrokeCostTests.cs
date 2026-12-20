@@ -1,14 +1,23 @@
+using System.Reflection;
 using Avalonia.Headless.XUnit;
 using ChunkyImageLib;
+using ChunkyImageLib.DataHolders;
+using Drawie.Backend.Core;
 using Drawie.Backend.Core.ColorsImpl;
 using Drawie.Backend.Core.ColorsImpl.Paintables;
 using Drawie.Backend.Core.Surfaces;
 using Drawie.Backend.Core.Surfaces.ImageData;
 using Drawie.Numerics;
+using PixiEditor.ChangeableDocument;
+using PixiEditor.ChangeableDocument.Actions;
+using PixiEditor.ChangeableDocument.Actions.Generated;
+using PixiEditor.ChangeableDocument.Changeables;
 using PixiEditor.ChangeableDocument.Changeables.Brushes;
 using PixiEditor.ChangeableDocument.Changeables.Graph;
+using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes;
 using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes.Brushes;
 using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes.Shapes.Data;
+using PixiEditor.ChangeableDocument.Rendering;
 using PixiEditor.ChangeableDocument.Rendering.ContextData;
 
 namespace PixiEditor.Tests;
@@ -33,6 +42,114 @@ public class BrushStrokeCostTests : FullPixiEditorTest
         Assert.True(dabs > 300, $"only {dabs} dabs, so this says nothing about the per-dab path");
         Assert.True(engine.GraphHashChecks <= 2,
             $"the graph was hashed {engine.GraphHashChecks} times for {dabs} dabs");
+    }
+
+    [AvaloniaFact]
+    public void TheBrushOutlineIsHashedOncePerBatchOfDabsRatherThanOncePerDab()
+    {
+        // Hashing an outline walks every point of it, and a 60px pixel circle has four hundred.
+        (BrushEngine engine, int dabs) = Stroke(new VecD(50, 50), new VecD(450, 450));
+
+        Assert.True(dabs > 300, $"only {dabs} dabs, so this says nothing about the per-dab path");
+        Assert.True(engine.ShapeHashChecks <= 2,
+            $"the outline was hashed {engine.ShapeHashChecks} times for {dabs} dabs");
+    }
+
+    [AvaloniaFact]
+    public void TheWholeBrushDoesNotHashItsOutlineForEveryDab()
+    {
+        // The engine stopping is not enough: the brush output node hashed the outline as well, just
+        // to ask whether it had anything to do.
+        CountingShape shape = new(new VecD(0, 0), new VecD(40, 40));
+        (NodeGraph graph, BrushOutputNode brush) = Graph(width: 40, spacing: 0);
+        brush.VectorShape.NonOverridenValue = shape;
+
+        int dabs = Stroke([new VecD(50, 50), new VecD(450, 450)], graph, brush, 40).Dabs;
+
+        Assert.True(dabs > 300, $"only {dabs} dabs, so this says nothing about the per-dab path");
+        Assert.True(shape.Hashes < dabs / 10, $"the outline was hashed {shape.Hashes} times for {dabs} dabs");
+    }
+
+    [AvaloniaFact]
+    public void ABrushThatSamplesTheCanvasRunsItsContentOncePerDab()
+    {
+        // The fault this guards. To learn the outline to sample under, the engine ran the whole brush,
+        // every blur and filter in it, and then ran it all again to paint.
+        (NodeGraph graph, BrushOutputNode brush) = Graph(width: 40, spacing: 0);
+        StrokeInfoNode stroke = new();
+        CountingNode content = new();
+        graph.AddNode(stroke);
+        graph.AddNode(content);
+        stroke.TargetSampleTexture.ConnectTo(content.Input);
+        content.Output.ConnectTo(brush.Content);
+
+        int dabs = Stroke([new VecD(50, 50), new VecD(450, 450)], graph, brush, 40).Dabs;
+
+        Assert.True(dabs > 300, $"only {dabs} dabs, so this says nothing about the per-dab path");
+        Assert.InRange(content.Runs, dabs, dabs + 2);
+        Assert.Equal(0, content.RunsWithoutASample);
+    }
+
+    [AvaloniaFact]
+    public void ANestedBrushHandsOutWhatItsOutputNodeHolds()
+    {
+        (NodeGraph inner, BrushOutputNode brush) = Graph(width: 40, spacing: 25);
+        using Document document = new() { Size = new VecI(64, 64) };
+        inner.RemoveNode(brush);
+        document.NodeGraph.AddNode(brush);
+        document.NodeGraph.AddNode(new OutputNode());
+
+        using NestedDocumentNode nested = new();
+        nested.NestedDocument.NonOverridenValue = new DocumentReference(null, Guid.NewGuid(), document);
+        OutputProperty spacing = nested.OutputProperties.Single(x => x.InternalPropertyName.EndsWith("_Spacing"));
+        using MathNode reader = new();
+        spacing.ConnectTo(reader.X);
+
+        foreach (float value in new[] { 25f, 60f })
+        {
+            brush.Spacing.NonOverridenValue = value;
+            nested.Execute(new RenderContext(null, 0, ChunkResolution.Full, document.Size, document.Size,
+                document.ProcessingColorSpace, SamplingOptions.Default, document.NodeGraph) { FullRerender = true });
+            Assert.Equal(value, spacing.Value);
+        }
+    }
+
+    [AvaloniaFact]
+    public void APassAfterOneThatRanOutOfTimeStillGetsItsFullBudget()
+    {
+        // The fault this guards. A pass that overran left the next a deadline already gone by, so
+        // every pass after it laid one dab. The stroke trailed thousands of dabs behind the cursor
+        // and the rest were laid in one freeze when the pen was lifted.
+        (NodeGraph graph, BrushOutputNode brush) = Graph(width: 10, spacing: 0);
+        BrushData data = new(graph, brush.Id) { StrokeWidth = 10 };
+        EditorData colors = new(Colors.Red, Colors.White);
+
+        using Document document = new() { Size = new VecI(Side, Side) };
+        ImageLayerNode layer = new(document.Size, document.ProcessingColorSpace);
+        document.NodeGraph.AddNode(layer);
+        using DocumentChangeTracker tracker = new(document);
+
+        LineBasedPen_Action To(VecD point) =>
+            new(layer.Id, point, 10, false, data, false, 0, default, default, colors);
+
+        tracker.Enqueue([(ActionSource.User, To(new VecD(20, 20))), (ActionSource.User, To(new VecD(480, 480)))]);
+        tracker.ProcessFor(TimeSpan.Zero, out _);
+        tracker.ProcessFor(TimeSpan.Zero, out _);
+        int before = Dabs(tracker);
+
+        tracker.Enqueue([(ActionSource.User, To(new VecD(480, 480)))]);
+        tracker.ProcessFor(TimeSpan.FromSeconds(5), out _);
+        int laid = Dabs(tracker) - before;
+
+        Assert.True(laid > 300, $"a pass with five seconds to spare laid {laid} dabs");
+        tracker.ProcessAll([(ActionSource.User, new EndLineBasedPen_Action())]);
+    }
+
+    private static int Dabs(DocumentChangeTracker tracker)
+    {
+        const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+        object change = typeof(DocumentChangeTracker).GetField("activeUpdateableChange", hidden)!.GetValue(tracker)!;
+        return ((BrushEngine)change.GetType().GetField("engine", hidden)!.GetValue(change)!).StampCount;
     }
 
     [AvaloniaFact]
@@ -69,20 +186,14 @@ public class BrushStrokeCostTests : FullPixiEditorTest
 
     private static (BrushEngine Engine, int Dabs) Stroke(VecD[] path, float spacing = 0, float width = 40)
     {
+        (NodeGraph graph, BrushOutputNode brush) = Graph(width, spacing);
+        return Stroke(path, graph, brush, width);
+    }
+
+    private static (BrushEngine Engine, int Dabs) Stroke(VecD[] path, NodeGraph graph, BrushOutputNode brush,
+        float width)
+    {
         using ChunkyImage image = new(new VecI(Side, Side));
-
-        NodeGraph graph = new();
-        BrushOutputNode brush = new();
-        graph.AddNode(brush);
-        graph.CustomOutputNode = brush;
-        brush.VectorShape.NonOverridenValue =
-            new RectangleVectorData(new VecD(0, 0), new VecD(width, width))
-            {
-                Fill = true, FillPaintable = new ColorPaintable(Colors.Red)
-            };
-        brush.Fill.NonOverridenValue = new ColorPaintable(Colors.Red);
-        brush.Spacing.NonOverridenValue = spacing;
-
         BrushData data = new(graph, brush.Id) { StrokeWidth = width };
 
         List<RecordedPoint> points = [];
@@ -98,5 +209,54 @@ public class BrushStrokeCostTests : FullPixiEditorTest
         image.CommitChanges();
 
         return (engine, engine.StampCount);
+    }
+
+    private static (NodeGraph Graph, BrushOutputNode Brush) Graph(float width, float spacing)
+    {
+        NodeGraph graph = new();
+        BrushOutputNode brush = new();
+        graph.AddNode(brush);
+        graph.CustomOutputNode = brush;
+        brush.VectorShape.NonOverridenValue =
+            new RectangleVectorData(new VecD(0, 0), new VecD(width, width))
+            {
+                Fill = true, FillPaintable = new ColorPaintable(Colors.Red)
+            };
+        brush.Fill.NonOverridenValue = new ColorPaintable(Colors.Red);
+        brush.Spacing.NonOverridenValue = spacing;
+        return (graph, brush);
+    }
+
+    private sealed class CountingShape(VecD center, VecD size) : RectangleVectorData(center, size)
+    {
+        public int Hashes { get; private set; }
+
+        protected override int GetSpecificHash()
+        {
+            Hashes++;
+            return base.GetSpecificHash();
+        }
+    }
+
+    [NodeInfo("TestCounting")]
+    private sealed class CountingNode : RenderNode
+    {
+        public InputProperty<Texture?> Input { get; }
+        public int Runs { get; private set; }
+        public int RunsWithoutASample { get; private set; }
+
+        public CountingNode() => Input = CreateInput<Texture?>("Input", "INPUT", null);
+
+        protected override void OnExecute(RenderContext context)
+        {
+            Runs++;
+            RunsWithoutASample += Input.Value == null ? 1 : 0;
+            base.OnExecute(context);
+        }
+
+        protected override void OnPaint(RenderContext context, Canvas surface) =>
+            surface.DrawSurface(Input.Value!.DrawingSurface, 0, 0);
+
+        public override Node CreateCopy() => new CountingNode();
     }
 }
