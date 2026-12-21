@@ -341,3 +341,6 @@ GitIgnore
 Cache/
 .DS_Store
 nohup.out
+
+# graphify knowledge graph output
+graphify-out/
